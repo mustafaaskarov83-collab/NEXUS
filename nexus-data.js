@@ -52,9 +52,16 @@
     return entry ? entry.slice(prefix.length) : cloudValue;
   }
 
+  // ИЗМЕНЕНИЕ 1: Теперь система ищет компанию, которую выбрал пользователь в выпадающем списке
   async function tenantMembership() {
     const context = await getContext();
-    const membership = (context?.memberships || []).find(item => item.status !== 'inactive') || context?.memberships?.[0];
+    const activeCompanyId = localStorage.getItem('nexus_active_company_id');
+    const memberships = context?.memberships || [];
+    
+    let membership = memberships.find(m => m.company_id === activeCompanyId && m.status !== 'inactive');
+    if (!membership) {
+      membership = memberships.find(item => item.status !== 'inactive') || memberships[0];
+    }
     if (!membership?.tenant_id) throw new Error('Активний tenant не налаштовано');
     return { context, membership };
   }
@@ -100,7 +107,7 @@
     return data;
   }
 
-    function stripScan(contract) {
+  function stripScan(contract) {
     const c = Object.assign({}, contract || {});
     if (c.scan && typeof c.scan === 'object' && c.scan.data) {
       const meta = Object.assign({}, c.scan);
@@ -110,6 +117,7 @@
     }
     return c;
   }
+  
   async function listEmployees() {
     const [employees, leaveRows, paymentRows, sickRows] = await Promise.all([
       rpc('nexus_list_employees'),
@@ -159,17 +167,23 @@
         type: row.classification || 'sick'
       });
     });
-    return (employees || []).filter(employee => employee.status !== 'archived').map(employee => {
-      const leaveGroups = leavesByEmployee.get(employee.id) || { leaves: [], unpaidPeriods: [], parentalPeriods: [] };
-      return {
-        ...employee,
-        leaves: leaveGroups.leaves,
-        unpaidPeriods: leaveGroups.unpaidPeriods,
-        parentalPeriods: leaveGroups.parentalPeriods,
-        payments: paymentsByEmployee.get(employee.id) || [],
-        sickLeaves: sickByEmployee.get(employee.id) || []
-      };
-    });
+    
+    // ИЗМЕНЕНИЕ 2: Фильтруем сотрудников по выбранной компании
+    const activeCompanyId = localStorage.getItem('nexus_active_company_id');
+    return (employees || [])
+      .filter(employee => employee.status !== 'archived')
+      .filter(employee => !activeCompanyId || employee.company_id === activeCompanyId)
+      .map(employee => {
+        const leaveGroups = leavesByEmployee.get(employee.id) || { leaves: [], unpaidPeriods: [], parentalPeriods: [] };
+        return {
+          ...employee,
+          leaves: leaveGroups.leaves,
+          unpaidPeriods: leaveGroups.unpaidPeriods,
+          parentalPeriods: leaveGroups.parentalPeriods,
+          payments: paymentsByEmployee.get(employee.id) || [],
+          sickLeaves: sickByEmployee.get(employee.id) || []
+        };
+      });
   }
 
   async function listDepartments() {
@@ -322,8 +336,12 @@
     await deleteTableRow('hr', 'payroll_payments', id);
   }
 
+  // ИЗМЕНЕНИЕ 3: Фильтруем проекты по выбранной компании
   async function listProjects() {
-    return rpc('nexus_list_projects');
+    const projects = await rpc('nexus_list_projects');
+    const activeCompanyId = localStorage.getItem('nexus_active_company_id');
+    if (!activeCompanyId) return projects;
+    return (projects || []).filter(p => !p.company_id || p.company_id === activeCompanyId);
   }
 
   async function upsertProject(project) {
