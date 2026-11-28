@@ -579,6 +579,34 @@ function loadDB(){
   return{employees:[],departments:[],holidays:[...DEF_HOL],baseLeaveDays:LAW.MIN,useHolidays:false,
     company:{name:'',edrpou:'',city:'',director:''},meta:{created:today(),version:APP_VERSION}};
 }
+async function loadDBFromCloud() {
+  if (!window.nexusData) return;
+  try {
+    const cloudEmployees = await window.nexusData.listEmployees();
+    const cloudDepartments = await window.nexusData.listDepartments();
+    
+    const currentDb = loadDB();
+    currentDb.employees = cloudEmployees || [];
+    
+    if (Array.isArray(cloudDepartments)) {
+      currentDb.departments = cloudDepartments.map(d => ({
+        id: d.id,
+        name: d.name,
+        code: d.code,
+        managerEmployeeId: d.manager_employee_id || d.managerEmployeeId,
+        isActive: d.is_active !== false
+      }));
+    }
+
+    db = currentDb;
+    renderAll(); 
+    renderDash();
+    console.log('✅ Данные успешно загружены из Supabase. Сотрудников:', currentDb.employees.length);
+  } catch (error) {
+    console.error('Ошибка загрузки из облака:', error);
+  }
+}
+   
 function save(){try{localStorage.setItem(STORAGE,JSON.stringify(db))}catch{alert(t('aErrSave'))}queueCloudSync()}
 
 /* ── Синхронізація змін співробітників у Supabase (єдина точка — save) ── */
