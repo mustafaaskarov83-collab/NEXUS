@@ -119,11 +119,12 @@
   }
   
   async function listEmployees() {
+    // ДОБАВЛЕНА ЗАЩИТА: Если одна таблица падает (ошибка 500), остальные данные все равно загрузятся
     const [employees, leaveRows, paymentRows, sickRows] = await Promise.all([
       rpc('nexus_list_employees'),
-      listTable('hr', 'leave_records', 'start_date'),
-      listTable('hr', 'payroll_payments', 'period_start'),
-      listTable('hr', 'sick_leave_records', 'start_date')
+      listTable('hr', 'leave_records', 'start_date').catch(() => []),
+      listTable('hr', 'payroll_payments', 'period_start').catch(() => []),
+      listTable('hr', 'sick_leave_records', 'start_date').catch(() => [])
     ]);
     const leavesByEmployee = new Map();
     const paymentsByEmployee = new Map();
@@ -247,7 +248,8 @@
       return {
         id: cloudId('hr', 'leave_records', key || `${employee.id}:${type}:${record.start}:${record.end}`),
         tenant_id: membership.tenant_id,
-        employee_id: employee.id,
+        company_id: membership.company_id, // ИСПРАВЛЕНИЕ: Добавлен company_id
+        employee_id: cloudId('hr', 'employees', employee.id), // ИСПРАВЛЕНИЕ: UUID обертка
         type,
         start_date: record.start,
         end_date: record.end,
@@ -266,7 +268,7 @@
       id: cloudId('hr', 'payroll_payments', `${employee.id}:${payment.year}-${payment.month}`),
       tenant_id: membership.tenant_id,
       company_id: membership.company_id,
-      employee_id: employee.id,
+      employee_id: cloudId('hr', 'employees', employee.id), // ИСПРАВЛЕНИЕ: UUID обертка
       period_start: `${payment.year}-${String(payment.month).padStart(2, '0')}-01`,
       period_end: periodEnd(payment.year, payment.month),
       amount: Number(payment.amount) || 0,
@@ -281,7 +283,8 @@
       return {
         id: cloudId('hr', 'sick_leave_records', record.id),
         tenant_id: membership.tenant_id,
-        employee_id: employee.id,
+        company_id: membership.company_id, // ИСПРАВЛЕНИЕ: Добавлен company_id
+        employee_id: cloudId('hr', 'employees', employee.id), // ИСПРАВЛЕНИЕ: UUID обертка
         start_date: record.start,
         end_date: record.end || null,
         document_number: record.documentNumber || null,
