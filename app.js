@@ -2737,9 +2737,20 @@ return{
 };
 })();
 window.App=App;
-
 document.addEventListener('DOMContentLoaded',()=>{
-  try{App.init()}catch(e){console.error(e);alert('Помилка: '+e.message)}
+  try{
+    App.init();
+    // Ждем 1.5 секунды, чтобы Auth загрузился, и запускаем наши функции
+    setTimeout(() => {
+      if (window.Auth && Auth.getC()) {
+         if (typeof loadCompanySwitcher === 'function') loadCompanySwitcher();
+         if (typeof loadDBFromCloud === 'function') loadDBFromCloud();
+      }
+    }, 1500);
+  }catch(e){
+    console.error(e);
+    alert('Помилка: '+e.message);
+  }
 });
 // ═══════ ПЕРЕКЛЮЧАТЕЛЬ КОМПАНИЙ ═══════
 async function loadCompanySwitcher() {
