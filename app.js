@@ -2337,7 +2337,7 @@ function handleXls(f){
           '<div style="max-height:300px;overflow:auto;border:1px solid var(--g200);border-radius:8px">'+
           '<table class="dt"><thead><tr><th>'+t('tName')+'</th><th>'+t('tPos')+'</th>'+
           '<th>'+t('tHire')+'</th><th>'+t('tLeave')+'</th><th>'+t('cat')+'</th></tr></thead><tbody>'+
-          res.preview.map(p=>'<tr><td>'+p.fullName+'</td><td>'+(p.position||'—')+'</td>'+
+          res.preview.map(p=>'<tr><td>'+escH(p.fullName)+'</td><td>'+escH(p.position||'—')+'</td>'+
             '<td>'+fD(p.hireDate)+'</td><td>'+p.baseLeaveDays+'</td><td>'+p.category+'</td></tr>').join('')+
           '</tbody></table></div></div>';
       }
