@@ -2795,8 +2795,39 @@ async function loadCompanySwitcher() {
     window.location.reload(); 
   });
 }
+async function loadDBFromCloud() {
+  if (!window.nexusData) return;
+  try {
+    const cloudEmployees = await window.nexusData.listEmployees();
+    const cloudDepartments = await window.nexusData.listDepartments();
+    
+    const currentDb = loadDB();
+    currentDb.employees = cloudEmployees || [];
+    
+    if (Array.isArray(cloudDepartments)) {
+      currentDb.departments = cloudDepartments.map(d => ({
+        id: d.id,
+        name: d.name,
+        code: d.code,
+        managerEmployeeId: d.manager_employee_id || d.managerEmployeeId,
+        isActive: d.is_active !== false
+      }));
+    }
 
+    db = currentDb;
+    renderAll(); 
+    renderDash();
+    console.log('✅ Данные успешно загружены из Supabase. Сотрудников:', currentDb.employees.length);
+  } catch (error) {
+    console.error('Ошибка загрузки из облака:', error);
+  }
+}
 // Запускаем с небольшой задержкой, чтобы Auth успел загрузить данные пользователя
 document.addEventListener('DOMContentLoaded', () => {
-  setTimeout(loadCompanySwitcher, 1500); 
+  setTimeout(() => {
+    if (window.Auth && Auth.getC()) {
+      if (typeof loadCompanySwitcher === 'function') loadCompanySwitcher();
+      if (typeof loadDBFromCloud === 'function') loadDBFromCloud();
+    }
+  }, 1500);
 });
