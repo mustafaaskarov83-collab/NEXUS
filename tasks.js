@@ -7,7 +7,6 @@ const Tasks = (() => {
 
   const USERS_KEY = 'nexus_users_v1';
   const SESSION_KEY = 'nexus_session_v1';
-  const HR_KEY = 'nexus_hr_ua_v2';
   const TASK_KEY = 'nexus_tasks_v1';
   const THEME_KEY = 'nexus_theme_v1';
 
@@ -58,7 +57,7 @@ const Tasks = (() => {
 
   function getEmployees() {
     try {
-      const h = JSON.parse(localStorage.getItem(HR_KEY) || '{}');
+      const h = window.NexusCore?.readHR?.({}) || {};
       return (h.employees || []).slice().sort((a,b) => (a.fullName||'').localeCompare(b.fullName||''));
     } catch(e) { return []; }
   }
