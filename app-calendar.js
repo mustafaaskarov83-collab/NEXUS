@@ -4,7 +4,7 @@
    ═══════════════════════════════════════════════════════════════════════ */
 
 const Cal = (() => {
-  const STORAGE = 'nexus_hr_ua_v2';
+  const readHR = () => window.NexusCore?.readHR?.({ employees: [], departments: [] }) || { employees: [], departments: [] };
   let viewYear, viewMonth;
 
   const CAL_LANG = {
@@ -29,10 +29,8 @@ const Cal = (() => {
   }
 
   function loadDB() {
-    try {
-      const raw = localStorage.getItem(STORAGE);
-      if (raw) { const p = JSON.parse(raw); if (p && p.employees) return p; }
-    } catch(e){}
+    try { const p = readHR(); if (p && Array.isArray(p.employees)) return p; }
+    catch(e){}
     return { employees: [], holidays: [], useHolidays: false };
   }
 
