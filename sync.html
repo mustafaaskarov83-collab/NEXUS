@@ -416,7 +416,8 @@ const norm=s=>String(s||'').trim().toLowerCase().replace(/\s+/g,' ');
 const today=()=>new Date().toISOString().slice(0,10);
 const fd=s=>s?String(s).slice(0,10).split('-').reverse().join('.'):'—';
 const REF='ympjloemmczbhiusosep',GOODKEY='sb_publishable__8HImmQ5wLSTmIKz1N6cgQ_3GPF-J9-',DOMAIN='@login.nexus.invalid';
-const HR_KEY='nexus_hr_ua_v2',LSC='nexus_sync_cfg_v1',LSV='nexus_sync_views_v1',LSO='nexus_sync_order_v1',LSS='nexus_sync_session_v1';
+const HR_BASE_KEY='nexus_hr_ua_v2',LSC='nexus_sync_cfg_v1',LSV='nexus_sync_views_v1',LSO='nexus_sync_order_v1',LSS='nexus_sync_session_v1';
+const hrCacheKey=()=>{const t=localStorage.getItem('nexus_active_tenant_id');return t?HR_BASE_KEY+'::tenant:'+t:null};
 
 const T={ua:{
  title:'Синхронізація',conn:'Підключення',ident:'Хто я',ctrl:'Параметри',act:'Дії',mode:'Режим',login:'Логін',connect:'Увійти',refresh:'Оновити дані',
@@ -508,14 +509,14 @@ function seedDemo(){
  ident={userId:'demo-user',email:'admin'+DOMAIN,tenantId:'demo-tenant-0001',companyId:'demo-company-0001',branchId:null,role:'admin',status:'active',permissions:['hr.read','hr.write','users.manage','finance.read']};
 }
 function readLocalCache(){
- try{const db=JSON.parse(localStorage.getItem(HR_KEY)||'{}');const arr=Array.isArray(db.employees)?db.employees:[];
+ try{const key=hrCacheKey();if(!key)return[];const db=JSON.parse(localStorage.getItem(key)||'{}');const arr=Array.isArray(db.employees)?db.employees:[];
   return arr.map(e=>({id:e.id,fullName:e.fullName||e.name||'',position:e.position||'',department:e.department||e.departmentName||'',
    hireDate:e.hireDate||'',category:e.category||'standard',status:e.status||'active',cloudId:isUuid(e.id)?e.id:null,raw:e}))}catch(e){return[]}
 }
 function writeLocalCache(list){
- try{const db=JSON.parse(localStorage.getItem(HR_KEY)||'{}');
+ try{const key=hrCacheKey();if(!key)return false;const db=JSON.parse(localStorage.getItem(key)||'{}');
   db.employees=list.map(x=>Object.assign({},x.raw||{},{id:x.id,fullName:x.fullName,position:x.position,department:x.department,hireDate:x.hireDate,category:x.category,status:x.status}));
-  localStorage.setItem(HR_KEY,JSON.stringify(db));return true}catch(e){return false}
+  localStorage.setItem(key,JSON.stringify(db));return true}catch(e){return false}
 }
 function normCloud(e){
  const md=e.metadata||{};
