@@ -52,24 +52,43 @@
     return entry ? entry.slice(prefix.length) : cloudValue;
   }
 
-  // ИЗМЕНЕНИЕ 1: Теперь система ищет компанию, которую выбрал пользователь в выпадающем списке
+  // ── Активная фирма (tenant) ──
+  // Фирма = организация (tenant). Выбор хранится в localStorage (nexus_active_tenant_id),
+  // а на сервер явно передаётся как p_tenant_id / фильтр tenant_id.
+  let ctxCache = { at: 0, value: null };
+
+  async function rawContext() {
+    if (ctxCache.value && Date.now() - ctxCache.at < 15000) return ctxCache.value;
+    const value = await rpc('nexus_current_context');
+    ctxCache = { at: Date.now(), value };
+    return value;
+  }
+
   async function tenantMembership() {
-    const context = await getContext();
-    const activeCompanyId = localStorage.getItem('nexus_active_company_id');
-    const memberships = context?.memberships || [];
-    
-    let membership = memberships.find(m => m.company_id === activeCompanyId && m.status !== 'inactive');
-    if (!membership) {
-      membership = memberships.find(item => item.status !== 'inactive') || memberships[0];
-    }
+    const context = await rawContext();
+    const memberships = (context?.memberships || []).filter(m => m.status !== 'inactive');
+    const storedTenant = localStorage.getItem('nexus_active_tenant_id');
+    const storedCompany = localStorage.getItem('nexus_active_company_id');
+    const membership = memberships.find(m => m.tenant_id === storedTenant)
+      || memberships.find(m => m.company_id === storedCompany)
+      || memberships[0];
     if (!membership?.tenant_id) throw new Error('Активний tenant не налаштовано');
+    // запоминаем выбор, чтобы все модули работали с одной и той же фирмой
+    localStorage.setItem('nexus_active_tenant_id', membership.tenant_id);
+    if (membership.company_id) localStorage.setItem('nexus_active_company_id', membership.company_id);
     return { context, membership };
+  }
+
+  async function tenantParams() {
+    const { membership } = await tenantMembership();
+    return { p_tenant_id: membership.tenant_id };
   }
 
   async function listTable(schema, table, orderColumn) {
     const supabase = client();
     if (!supabase) throw new Error('Supabase не підключено');
-    let query = supabase.schema(schema).from(table).select('*');
+    const { membership } = await tenantMembership();
+    let query = supabase.schema(schema).from(table).select('*').eq('tenant_id', membership.tenant_id);
     if (orderColumn) query = query.order(orderColumn);
     const { data, error } = await query;
     if (error) throw error;
@@ -119,9 +138,10 @@
   }
   
   async function listEmployees() {
+    const params = await tenantParams();
     // ДОБАВЛЕНА ЗАЩИТА: Если одна таблица падает (ошибка 500), остальные данные все равно загрузятся
     const [employees, leaveRows, paymentRows, sickRows] = await Promise.all([
-      rpc('nexus_list_employees'),
+      rpc('nexus_list_employees', params),
       listTable('hr', 'leave_records', 'start_date').catch(() => []),
       listTable('hr', 'payroll_payments', 'period_start').catch(() => []),
       listTable('hr', 'sick_leave_records', 'start_date').catch(() => [])
@@ -169,11 +189,9 @@
       });
     });
     
-    // ИЗМЕНЕНИЕ 2: Фильтруем сотрудников по выбранной компании
-    const activeCompanyId = localStorage.getItem('nexus_active_company_id');
+    // Сотрудники уже отфильтрованы сервером по активной фирме (p_tenant_id)
     return (employees || [])
       .filter(employee => employee.status !== 'archived')
-      .filter(employee => !activeCompanyId || employee.company_id === activeCompanyId)
       .map(employee => {
         const leaveGroups = leavesByEmployee.get(employee.id) || { leaves: [], unpaidPeriods: [], parentalPeriods: [] };
         return {
@@ -188,7 +206,7 @@
   }
 
   async function listDepartments() {
-    return rpc('nexus_list_departments');
+    return rpc('nexus_list_departments', await tenantParams());
   }
 
   async function upsertDepartment(department) {
@@ -198,7 +216,8 @@
       p_code: department.code || null,
       p_parent_id: department.parentId || null,
       p_branch_id: department.branchId || null,
-      p_manager_employee_id: department.managerEmployeeId || null
+      p_manager_employee_id: department.managerEmployeeId || null,
+      ...(await tenantParams())
     });
   }
 
@@ -227,13 +246,13 @@
   async function upsertEmployeeRecord(employee) {
     const { membership } = await tenantMembership();
     if (!membership.company_id) throw new Error('Для активного tenant не налаштовано компанію');
-    return rpc('nexus_upsert_employee', employeeRpcPayload(employee));
+    return rpc('nexus_upsert_employee', { ...employeeRpcPayload(employee), p_tenant_id: membership.tenant_id });
   }
 
   async function upsertEmployee(employee) {
     const { context, membership } = await tenantMembership();
     if (!membership.company_id) throw new Error('Для активного tenant не налаштовано компанію');
-    const result = await rpc('nexus_upsert_employee', employeeRpcPayload(employee));
+    const result = await rpc('nexus_upsert_employee', { ...employeeRpcPayload(employee), p_tenant_id: membership.tenant_id });
     const leaveItems = [
       ...(employee.leaves || []).map(record => ({ record, type: record.type || 'annual', key: record.id })),
       ...(employee.unpaidPeriods || []).map(record => ({
@@ -248,8 +267,7 @@
       return {
         id: cloudId('hr', 'leave_records', key || `${employee.id}:${type}:${record.start}:${record.end}`),
         tenant_id: membership.tenant_id,
-        company_id: membership.company_id, // ИСПРАВЛЕНИЕ: Добавлен company_id
-        employee_id: cloudId('hr', 'employees', employee.id), // ИСПРАВЛЕНИЕ: UUID обертка
+        employee_id: cloudId('hr', 'employees', employee.id), // UUID обертка
         type,
         start_date: record.start,
         end_date: record.end,
@@ -268,7 +286,7 @@
       id: cloudId('hr', 'payroll_payments', `${employee.id}:${payment.year}-${payment.month}`),
       tenant_id: membership.tenant_id,
       company_id: membership.company_id,
-      employee_id: cloudId('hr', 'employees', employee.id), // ИСПРАВЛЕНИЕ: UUID обертка
+      employee_id: cloudId('hr', 'employees', employee.id), // UUID обертка
       period_start: `${payment.year}-${String(payment.month).padStart(2, '0')}-01`,
       period_end: periodEnd(payment.year, payment.month),
       amount: Number(payment.amount) || 0,
@@ -283,8 +301,7 @@
       return {
         id: cloudId('hr', 'sick_leave_records', record.id),
         tenant_id: membership.tenant_id,
-        company_id: membership.company_id, // ИСПРАВЛЕНИЕ: Добавлен company_id
-        employee_id: cloudId('hr', 'employees', employee.id), // ИСПРАВЛЕНИЕ: UUID обертка
+        employee_id: cloudId('hr', 'employees', employee.id), // UUID обертка
         start_date: record.start,
         end_date: record.end || null,
         document_number: record.documentNumber || null,
@@ -303,27 +320,27 @@
   }
 
   async function archiveEmployee(id) {
-    return rpc('nexus_archive_employee', { p_id: id });
+    return rpc('nexus_archive_employee', { p_id: id, ...(await tenantParams()) });
   }
 
   async function listArchivedEmployees() {
-    return rpc('nexus_list_archived_employees');
+    return rpc('nexus_list_archived_employees', await tenantParams());
   }
 
   async function restoreEmployee(id) {
-    return rpc('nexus_restore_employee', { p_id: id });
+    return rpc('nexus_restore_employee', { p_id: id, ...(await tenantParams()) });
   }
 
   async function purgeEmployee(id) {
-    return rpc('nexus_purge_employee', { p_id: id });
+    return rpc('nexus_purge_employee', { p_id: id, ...(await tenantParams()) });
   }
 
   async function setDepartmentActive(id, isActive) {
-    return rpc('nexus_set_department_active', { p_id: id, p_is_active: !!isActive });
+    return rpc('nexus_set_department_active', { p_id: id, p_is_active: !!isActive, ...(await tenantParams()) });
   }
 
   async function purgeDepartment(id) {
-    return rpc('nexus_purge_department', { p_id: id });
+    return rpc('nexus_purge_department', { p_id: id, ...(await tenantParams()) });
   }
 
   async function deleteHrLeave(id) {
@@ -339,12 +356,9 @@
     await deleteTableRow('hr', 'payroll_payments', id);
   }
 
-  // ИЗМЕНЕНИЕ 3: Фильтруем проекты по выбранной компании
+  // Проекты фильтруются на сервере по активной фирме (p_tenant_id)
   async function listProjects() {
-    const projects = await rpc('nexus_list_projects');
-    const activeCompanyId = localStorage.getItem('nexus_active_company_id');
-    if (!activeCompanyId) return projects;
-    return (projects || []).filter(p => !p.company_id || p.company_id === activeCompanyId);
+    return rpc('nexus_list_projects', await tenantParams());
   }
 
   async function upsertProject(project) {
@@ -394,7 +408,7 @@
   }
 
   async function listCrm() {
-    const result = await rpc('nexus_list_crm');
+    const result = await rpc('nexus_list_crm', await tenantParams());
     const parties = result?.parties || [];
     const activities = result?.activities || [];
     return {
@@ -501,8 +515,9 @@
     });
   }
 
+  // Контекст пользователя: список членств полный, права — только активной фирмы
   async function getContext() {
-    return rpc('nexus_current_context');
+    return rpc('nexus_current_context', await tenantParams());
   }
 
   async function listDocuments() {
@@ -1489,7 +1504,9 @@
   async function listCalendarEvents() {
     const supabase = client();
     if (!supabase) throw new Error('Supabase не підключено');
-    const { data, error } = await supabase.schema('core').from('calendar_events').select('*').order('start_at');
+    const { membership } = await tenantMembership();
+    const { data, error } = await supabase.schema('core').from('calendar_events').select('*')
+      .eq('tenant_id', membership.tenant_id).order('start_at');
     if (error) throw error;
     return data || [];
   }
@@ -1497,9 +1514,7 @@
   async function upsertCalendarEvent(event) {
     const supabase = client();
     if (!supabase) throw new Error('Supabase не підключено');
-    const context = await getContext();
-    const membership = context?.memberships?.[0];
-    if (!membership?.tenant_id) throw new Error('Активний tenant не налаштовано');
+    const { context, membership } = await tenantMembership();
     const payload = {
       id: event.id,
       tenant_id: membership.tenant_id,
