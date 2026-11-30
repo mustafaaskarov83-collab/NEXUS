@@ -70,9 +70,14 @@
     const storedTenant = localStorage.getItem('nexus_active_tenant_id');
     const storedCompany = localStorage.getItem('nexus_active_company_id');
     const membership = memberships.find(m => m.tenant_id === storedTenant)
-      || memberships.find(m => m.company_id === storedCompany)
-      || memberships[0];
-    if (!membership?.tenant_id) throw new Error('Активний tenant не налаштовано');
+      || memberships.find(m => m.company_id && m.company_id === storedCompany)
+      || (memberships.length === 1 ? memberships[0] : null);
+    if (!membership?.tenant_id) {
+      if (memberships.length > 1) {
+        throw new Error('У вас декілька організацій. Оберіть активну компанію у верхній панелі та повторіть дію.');
+      }
+      throw new Error('Немає активної організації. Перевірте членство в компанії.');
+    }
     // запоминаем выбор, чтобы все модули работали с одной и той же фирмой
     localStorage.setItem('nexus_active_tenant_id', membership.tenant_id);
     if (membership.company_id) localStorage.setItem('nexus_active_company_id', membership.company_id);
