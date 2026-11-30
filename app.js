@@ -2779,9 +2779,11 @@ async function loadCompanySwitcher() {
     headerUser.parentNode.insertBefore(container, headerUser);
   }
 
-  const activeCompanyId = localStorage.getItem('nexus_active_company_id') || companies[0].company_id;
+  const activeTenantId = localStorage.getItem('nexus_active_tenant_id');
+  const activeCompanyId = localStorage.getItem('nexus_active_company_id') || (companies.find(c => c.tenant_id === activeTenantId)?.company_id) || '';
 
   let html = '<select id="company-select" style="padding: 6px 10px; border-radius: 6px; border: 1px solid var(--g300); background: var(--bg-card); color: var(--text); font-size: 13px; cursor: pointer;">';
+  if (!activeCompanyId) html += '<option value="" selected disabled>— Оберіть організацію —</option>';
   companies.forEach(c => {
     // На всякий случай чистим кракозябры, если они остались в базе
     const cleanName = c.company_name.replace(/РћСЃРЅРѕРІРЅР°/g, 'Основна').replace(/РўРµСЃС‚РѕРІР°СЏ/g, 'Тестовая'); 
