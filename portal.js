@@ -10,7 +10,6 @@ const Portal = (() => {
 
   const USERS_KEY = 'nexus_users_v1';
   const SESSION_KEY = 'nexus_session_v1';
-  const HR_KEY = 'nexus_hr_ua_v2';
   const INV_KEY = 'nexus_inventory_v1';
   const SESSION_TTL = 12 * 60 * 60 * 1000;
 
@@ -350,7 +349,7 @@ const Portal = (() => {
   function renderQuickStats() {
     let employees = 0, onVac = 0, onSick = 0, invTotal = 0, invCost = 0;
     try {
-      const db = JSON.parse(localStorage.getItem(HR_KEY) || '{}');
+      const db = window.NexusCore?.readHR?.({}) || {};
       const emps = db.employees || [];
       employees = emps.length;
       const today = new Date().toISOString().slice(0, 10);
@@ -550,7 +549,7 @@ const Portal = (() => {
         return r ? JSON.parse(r) : fb;
       } catch (e) { return fb; }
     }
-    const hr = loadJson('nexus_hr_ua_v2', { employees: [] });
+    const hr = window.NexusCore?.readHR?.({ employees: [] }) || { employees: [] };
     const emps = Array.isArray(hr.employees) ? hr.employees : [];
     const docs = loadJson('nexus_documents_v1', { docs: [] });
     const docList = Array.isArray(docs.docs) ? docs.docs : [];
@@ -765,7 +764,7 @@ const Portal = (() => {
 
   function loadHrEmployees() {
     try {
-      const hr = JSON.parse(localStorage.getItem(HR_KEY) || '{}');
+      const hr = window.NexusCore?.readHR?.({}) || {};
       const emps = Array.isArray(hr.employees) ? hr.employees : [];
       return emps
         .filter(e => e && e.id && e.fullName)
@@ -938,7 +937,7 @@ const Portal = (() => {
   function findLinkedEmployee(user) {
     if (!user) return null;
     let hr = {};
-    try { hr = JSON.parse(localStorage.getItem(HR_KEY) || '{}'); } catch (e) {}
+    try { hr = window.NexusCore?.readHR?.({}) || {}; } catch (e) {}
     const emps = Array.isArray(hr.employees) ? hr.employees : [];
     if (user.employeeId) {
       const byId = emps.find(e => e && e.id === user.employeeId);
