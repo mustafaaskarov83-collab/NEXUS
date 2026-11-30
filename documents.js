@@ -6,7 +6,6 @@ const Doc = (() => {
 
   const USERS_KEY = 'nexus_users_v1';
   const SESSION_KEY = 'nexus_session_v1';
-  const HR_KEY = 'nexus_hr_ua_v2';
   const DOC_KEY = 'nexus_documents_v1';
   const THEME_KEY = 'nexus_theme_v1';
 
@@ -94,7 +93,7 @@ const Doc = (() => {
 
   function getEmployees() {
     try {
-      const h = JSON.parse(localStorage.getItem(HR_KEY) || '{}');
+      const h = window.NexusCore?.readHR?.({}) || {};
       return (h.employees || []).slice().sort((a,b) => (a.fullName||'').localeCompare(b.fullName||''));
     } catch(e) { return []; }
   }
@@ -736,7 +735,7 @@ const Doc = (() => {
     const st = STATUSES[d.status] || STATUSES.active;
     const emps = getEmployees();
     const emp = d.employeeId ? (emps.find(e => e.id === d.employeeId) || {}).fullName : '—';
-    const hr = JSON.parse(localStorage.getItem(HR_KEY) || '{}');
+    const hr = window.NexusCore?.readHR?.({}) || {};
     const co = hr.company || {};
     const fmt = n => new Intl.NumberFormat('uk-UA', {minimumFractionDigits:2}).format(n || 0);
 
