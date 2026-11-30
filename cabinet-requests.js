@@ -24,6 +24,16 @@ const CabRequests = (() => {
   let pushTimer = null;
   const pendingIds = new Set();
 
+  function activeTenantId() {
+    try { return localStorage.getItem('nexus_active_tenant_id') || null; }
+    catch (e) { return null; }
+  }
+
+  function tenantKey(baseKey) {
+    const tenantId = activeTenantId();
+    return tenantId ? baseKey + '::tenant:' + tenantId : null;
+  }
+
   const STATUS = {
     draft: { label: 'Чернетка', cls: 'cab-req-status--draft' },
     pending_pm: { label: 'Очікує PM', cls: 'cab-req-status--pm' },
@@ -84,7 +94,9 @@ const CabRequests = (() => {
     }
   }
 
-  function read(key, fb) {
+  function read(baseKey, fb) {
+    const key = tenantKey(baseKey);
+    if (!key) return fb;
     try {
       if (window.NexusCore && NexusCore.read) return NexusCore.read(key, fb);
       const raw = localStorage.getItem(key);
@@ -92,7 +104,12 @@ const CabRequests = (() => {
     } catch (e) { return fb; }
   }
 
-  function write(key, val) {
+  function write(baseKey, val) {
+    const key = tenantKey(baseKey);
+    if (!key) {
+      notify('Оберіть активну організацію перед збереженням заявки.', 'error');
+      return false;
+    }
     try {
       if (window.NexusCore && NexusCore.write) return NexusCore.write(key, val);
       localStorage.setItem(key, JSON.stringify(val));
@@ -188,9 +205,10 @@ const CabRequests = (() => {
   /* ── збереження: локально одразу, у хмару — лише змінені записи ── */
   function saveSubs(items, changedIds) {
     const saved = write(SUB_KEY, { items: items });
+    if (!saved) return false;
     if (Array.isArray(changedIds)) changedIds.forEach(id => id && pendingIds.add(id));
     schedulePush();
-    return saved;
+    return true;
   }
 
   function schedulePush() {
@@ -213,7 +231,7 @@ const CabRequests = (() => {
 
     for (const id of ids) {
       const item = items.find(x => x.id === id);
-      if (!item) continue;
+      if (!item || !item.tenantId || item.tenantId !== activeTenantId()) continue;
       try {
         await nexusData.upsertHrRequest(item);
       } catch (error) {
@@ -443,6 +461,8 @@ const CabRequests = (() => {
   function startFromTemplate(tplId) {
     const user = getUser();
     if (!user) { notify('Увійдіть у систему', 'error'); return; }
+    const tenantId = activeTenantId();
+    if (!tenantId) { notify('Оберіть активну організацію перед створенням заявки.', 'error'); return; }
     const p = personFromUser();
     let title = 'Заявка';
     let text = 'Я, {{ПІБ}}, прошу …\n\nПрізвище: {{Прізвище}}\nІм\'я: {{Ім\'я}}\nПо батькові: {{ПоБатькові}}\n';
@@ -455,8 +475,14 @@ const CabRequests = (() => {
     }
     text = applyPlaceholders(text, p);
     const items = loadSubs();
+    const tenantId = activeTenantId();
+    if (!tenantId) {
+      notify('Оберіть активну організацію перед створенням заявки.', 'error');
+      return;
+    }
     const sub = {
       id: uid(),
+      tenantId,
       templateId: tplId || null,
       title,
       text,
@@ -794,23 +820,13 @@ const CabRequests = (() => {
     if (!ok) return; // без сесії не звертаємось до БД
 
     const cloud = await nexusData.listHrRequests();
-    const localTemplates = templates();
-    const templateMap = new Map(localTemplates.map(template => [template.id, template]));
-    if (!cloud.templates.length && localTemplates.length) {
-      for (const template of localTemplates) await nexusData.upsertHrRequestTemplate(template);
-    } else {
-      cloud.templates.forEach(template => templateMap.set(template.id, template));
-      if (cloud.templates.length) write(TPL_KEY, { templates: Array.from(templateMap.values()) });
-    }
+    const templateMap = new Map(templates().map(template => [template.id, template]));
+    cloud.templates.forEach(template => templateMap.set(template.id, template));
+    if (cloud.templates.length) write(TPL_KEY, { templates: Array.from(templateMap.values()) });
 
-    const localSubs = loadSubs();
-    if (!cloud.requests.length && localSubs.length) {
-      for (const submission of localSubs) await nexusData.upsertHrRequest(submission);
-    } else if (cloud.requests.length) {
-      const requestMap = new Map(localSubs.map(submission => [submission.id, submission]));
-      cloud.requests.forEach(submission => requestMap.set(submission.id, submission));
-      write(SUB_KEY, { items: Array.from(requestMap.values()) });
-    }
+    const requestMap = new Map(loadSubs().map(submission => [submission.id, submission]));
+    cloud.requests.forEach(submission => requestMap.set(submission.id, submission));
+    if (cloud.requests.length) write(SUB_KEY, { items: Array.from(requestMap.values()) });
     cloudSynced = true;
   }
 
@@ -905,6 +921,7 @@ const CabRequests = (() => {
     const items = loadSubs();
     const sub = {
       id: uid(),
+      tenantId,
       templateId: null,
       title: title,
       text: text,
