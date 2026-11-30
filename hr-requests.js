@@ -100,7 +100,7 @@ const HrRequests = (() => {
 
   function getEmployees() {
     try {
-      const db = JSON.parse(localStorage.getItem(HR_KEY) || '{}');
+      const db = window.NexusCore?.readHR?.({ employees: [] }) || { employees: [] };
       return Array.isArray(db.employees) ? db.employees : [];
     } catch (e) {
       return [];
