@@ -13,8 +13,10 @@
 (() => {
   'use strict';
 
-  const HR_KEY = 'nexus_hr_ua_v2';
-  const SEEN_KEY = 'nexus_hr_cloud_seen_v1';
+  const HR_BASE_KEY = 'nexus_hr_ua_v2';
+  const SEEN_BASE_KEY = 'nexus_hr_cloud_seen_v1';
+  const activeTenantId = () => window.NexusCore?.getActiveTenantId?.() || null;
+  const scopedKey = (base, tenantId) => tenantId ? base + '::tenant:' + tenantId : null;
   const PERIOD = 8000;
   const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
   const DEF_HOL = ['01-01', '03-08', '05-01', '05-09', '06-28', '07-15', '08-24', '10-01', '12-25'];
@@ -53,34 +55,21 @@
     return db;
   }
 
-  /* Виконується при завантаженні скрипта — ще до app.js — і лікує зіпсовану базу */
-  (function repairOnLoad() {
-    try {
-      const raw = localStorage.getItem(HR_KEY);
-      if (!raw) return;
-      const parsed = JSON.parse(raw);
-      if (!parsed || typeof parsed !== 'object') return;
-      const fixed = ensureShape(parsed);
-      if (JSON.stringify(fixed) !== JSON.stringify(parsed)) {
-        localStorage.setItem(HR_KEY, JSON.stringify(fixed));
-      }
-    } catch (e) { /* ігноруємо */ }
-  })();
-
-  function readDB() {
-    try { return ensureShape(JSON.parse(localStorage.getItem(HR_KEY) || '{}')); }
+  function readDB(tenantId) {
+    try { const key = scopedKey(HR_BASE_KEY, tenantId); return ensureShape(key ? JSON.parse(localStorage.getItem(key) || '{}') : {}); }
     catch (e) { return ensureShape({}); }
   }
-  function writeDB(db) {
-    try { localStorage.setItem(HR_KEY, JSON.stringify(db)); return true; }
+  function writeDB(db, tenantId) {
+    try { const key = scopedKey(HR_BASE_KEY, tenantId); if (!key) return false; localStorage.setItem(key, JSON.stringify(db)); return true; }
     catch (e) { return false; }
   }
-  function readSeen() {
-    try { return new Set(JSON.parse(localStorage.getItem(SEEN_KEY) || '[]')); }
+  function readSeen(tenantId) {
+    try { const key = scopedKey(SEEN_BASE_KEY, tenantId); return new Set(key ? JSON.parse(localStorage.getItem(key) || '[]') : []); }
     catch (e) { return new Set(); }
   }
-  function writeSeen(set) {
-    try { localStorage.setItem(SEEN_KEY, JSON.stringify(Array.from(set))); } catch (e) { /* ігноруємо */ }
+  function writeSeen(set, tenantId) {
+    try { const key = scopedKey(SEEN_BASE_KEY, tenantId); if (key) localStorage.setItem(key, JSON.stringify(Array.from(set))); }
+    catch (e) { /* ігноруємо */ }
   }
 
   async function sessionOk() {
@@ -251,6 +240,8 @@
   /* ── основний цикл ── */
   async function sync() {
     if (busy) return;
+    const tenantId = activeTenantId();
+    if (!tenantId) return;
     const d = api();
     if (!d || typeof d.listEmployees !== 'function') return;
     if (!(await sessionOk())) return;
@@ -267,9 +258,10 @@
       if (uiBusy() || appPending()) return;
       const deps = Array.isArray(cloudDeps) ? cloudDeps : [];
 
-      const db = readDB();
+      if (activeTenantId() !== tenantId) return;
+      const db = readDB(tenantId);
       const before = stable([db.employees, db.departments]);
-      const seen = readSeen();
+      const seen = readSeen(tenantId);
       const cloudIds = new Set(cloudEmps.map(r => r.id));
       const cloudDepIds = new Set(deps.map(x => x.id));
 
@@ -296,19 +288,20 @@
         return true;
       });
 
-      writeSeen(seen);
+      writeSeen(seen, tenantId);
       const changed = before !== stable([db.employees, db.departments]);
-      if (changed) writeDB(db);
+      if (changed && activeTenantId() === tenantId) writeDB(db, tenantId);
       if ((changed || !firstDone) && window.App && typeof App.reloadFromStorage === 'function') {
         App.reloadFromStorage();
       }
       firstDone = true;
 
       /* надсилаємо в базу те, чого там ще немає (тільки записи з UUID) */
-      const toSend = ahead.concat(orphans).filter(e => isUuid(e.id) && e.fullName);
+      const toSend = activeTenantId() === tenantId ? ahead.concat(orphans).filter(e => isUuid(e.id) && e.fullName) : [];
       let pushed = 0;
       for (const e of toSend) {
         try {
+          if (activeTenantId() !== tenantId) break;
           if (e.departmentId && !cloudDepIds.has(e.departmentId) && typeof d.upsertDepartment === 'function') {
             const ld = db.departments.find(x => x.id === e.departmentId);
             if (ld && isUuid(ld.id)) {
@@ -329,7 +322,7 @@
         }
       }
       if (pushed > 0) {
-        writeSeen(seen);
+        writeSeen(seen, tenantId);
         showPill(pushed + ' записів надіслано в базу', '#7CFF4F', 4000);
       }
     } catch (err) {
