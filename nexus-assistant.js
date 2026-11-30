@@ -444,7 +444,7 @@
 
     // --- QUICK STATS (unambiguous labels; never confuse with similar words) ---
     (function addQuickStats() {
-      const hr = safeParse('nexus_hr_ua_v2') || {};
+      const hr = window.NexusCore?.readHR?.({}) || {};
       const emps = Array.isArray(hr.employees) ? hr.employees : [];
       const users = safeParse('nexus_users_v1');
       const fleet = safeParse('nexus_fleet_v1') || {};
@@ -566,9 +566,9 @@
       }
     }
 
-    const hr = safeParse('nexus_hr_ua_v2');
+    const hr = window.NexusCore?.readHR?.(null);
     if (hr && isPlainObject(hr)) {
-      lines.push('\n### Кадри (nexus_hr_ua_v2)');
+      lines.push('\n### Кадри активної організації');
       const emps = hr.employees || [];
       const deps = hr.departments || [];
       lines.push('Співробітників: ' + emps.length + ', відділів: ' + deps.length);
@@ -740,6 +740,7 @@
       nexus_theme_v1: 1, nexus_lang_v1: 1, nexus_onboarding_hide: 1
     };
     allKeys.forEach(function (key) {
+      if (key === 'nexus_hr_ua_v2' || key.indexOf('nexus_hr_ua_v2::tenant:') === 0) return;
       if (covered[key]) return;
       const d = safeParse(key);
       if (d == null) return;
@@ -1235,7 +1236,7 @@
         }
         var empHint = 0;
         try {
-          var hrTmp = JSON.parse(localStorage.getItem('nexus_hr_ua_v2') || '{}');
+          var hrTmp = window.NexusCore?.readHR?.({}) || {};
           empHint = (hrTmp.employees && hrTmp.employees.length) || 0;
         } catch (e) {}
         setStatus('Дані зібрано · співробітників у кадрах: ' + empHint + ' · запит…');
