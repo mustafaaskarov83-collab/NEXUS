@@ -130,7 +130,7 @@ const Reports = (() => {
 
   /* data loaders */
   function employees() {
-    const h = readLS('nexus_hr_ua_v2', {});
+    const h = window.NexusCore?.readHR?.({}) || {};
     return Array.isArray(h.employees) ? h.employees : (Array.isArray(h.staff) ? h.staff : []);
   }
   function docs() {
