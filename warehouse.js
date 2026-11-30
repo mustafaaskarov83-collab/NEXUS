@@ -201,7 +201,7 @@ const WH = (() => {
   }
   function getHRDB() {
     try {
-      const h = JSON.parse(localStorage.getItem('nexus_hr_ua_v2') || '{}');
+      const h = window.NexusCore?.readHR?.({}) || {};
       return h && typeof h === 'object' ? h : {};
     } catch (e) { return {}; }
   }
