@@ -150,7 +150,7 @@ const CabRequests = (() => {
   }
 
   function getEmployees() {
-    const db = read(HR_KEY, { employees: [] });
+    const db = window.NexusCore?.readHR?.({ employees: [] }) || { employees: [] };
     return Array.isArray(db.employees) ? db.employees : [];
   }
 
