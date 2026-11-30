@@ -7,7 +7,6 @@ const Dash = (() => {
 
   const USERS_KEY = 'nexus_users_v1';
   const SESSION_KEY = 'nexus_session_v1';
-  const HR_KEY = 'nexus_hr_ua_v2';
   const INV_KEY = 'nexus_inventory_v1';
   const THEME_KEY = 'nexus_theme_v1';
 
@@ -117,8 +116,8 @@ const Dash = (() => {
 
   function loadHR() {
     try {
-      const r = localStorage.getItem(HR_KEY);
-      if (r) { const p = JSON.parse(r); if (p && p.employees) return p; }
+      const p = window.NexusCore?.readHR?.(null);
+      if (p && Array.isArray(p.employees)) return p;
     } catch(e){}
     return { employees: [] };
   }
