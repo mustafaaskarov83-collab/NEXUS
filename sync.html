@@ -417,7 +417,7 @@ const today=()=>new Date().toISOString().slice(0,10);
 const fd=s=>s?String(s).slice(0,10).split('-').reverse().join('.'):'—';
 const REF='ympjloemmczbhiusosep',GOODKEY='sb_publishable__8HImmQ5wLSTmIKz1N6cgQ_3GPF-J9-',DOMAIN='@login.nexus.invalid';
 const HR_BASE_KEY='nexus_hr_ua_v2',LSC='nexus_sync_cfg_v1',LSV='nexus_sync_views_v1',LSO='nexus_sync_order_v1',LSS='nexus_sync_session_v1';
-const hrCacheKey=()=>{const t=localStorage.getItem('nexus_active_tenant_id');return t?HR_BASE_KEY+'::tenant:'+t:null};
+const hrCacheKey=()=>{const t=(ident&&ident.tenantId)||localStorage.getItem('nexus_active_tenant_id');return t?HR_BASE_KEY+'::tenant:'+t:null};
 
 const T={ua:{
  title:'Синхронізація',conn:'Підключення',ident:'Хто я',ctrl:'Параметри',act:'Дії',mode:'Режим',login:'Логін',connect:'Увійти',refresh:'Оновити дані',
