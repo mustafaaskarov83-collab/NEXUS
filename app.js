@@ -544,7 +544,7 @@ return{
 window.Auth=Auth;
 /* ═══════ APP ═══════ */
 const App=(()=>{
-const STORAGE='nexus_hr_ua_v2';
+const ACTIVE_TENANT_ID=window.NexusCore?.getActiveTenantId?.()||null;
 const LAW={MIN:24,D12:30,D3:26,MINOR:31,TCH:56,MAX:59,MINC:14,UNP:15};
 const DEF_HOL=['01-01','03-08','05-01','05-09','06-28','07-15','08-24','10-01','12-25'];
 const CMAP={'піб':'fullName','фио':'fullName','ad soyad':'fullName','adsoyad':'fullName',
@@ -561,19 +561,16 @@ function escH(v){return String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;'
 
 function loadDB(){
   try{
-    const r=localStorage.getItem(STORAGE);
-    if(r){
-      const p=pJ(r,null);
-      if(p&&Array.isArray(p.employees)){
-        if(!Array.isArray(p.departments))p.departments=[];
-        if(!Array.isArray(p.holidays))p.holidays=[...DEF_HOL];
-        if(typeof p.useHolidays!=='boolean')p.useHolidays=false;
-        if(!p.baseLeaveDays)p.baseLeaveDays=LAW.MIN;
-        if(!p.company||typeof p.company!=='object')p.company={name:'',edrpou:'',city:'',director:''};
-        if(!p.meta||typeof p.meta!=='object')p.meta={created:today(),version:APP_VERSION};
-        p.employees.forEach(e=>{if(!Object.prototype.hasOwnProperty.call(e,'departmentId'))e.departmentId='';});
-        return p;
-      }
+    const p=window.NexusCore?.readHR?.(null,ACTIVE_TENANT_ID);
+    if(p&&Array.isArray(p.employees)){
+      if(!Array.isArray(p.departments))p.departments=[];
+      if(!Array.isArray(p.holidays))p.holidays=[...DEF_HOL];
+      if(typeof p.useHolidays!=='boolean')p.useHolidays=false;
+      if(!p.baseLeaveDays)p.baseLeaveDays=LAW.MIN;
+      if(!p.company||typeof p.company!=='object')p.company={name:'',edrpou:'',city:'',director:''};
+      if(!p.meta||typeof p.meta!=='object')p.meta={created:today(),version:APP_VERSION};
+      p.employees.forEach(e=>{if(!Object.prototype.hasOwnProperty.call(e,'departmentId'))e.departmentId='';});
+      return p;
     }
   }catch{}
   return{employees:[],departments:[],holidays:[...DEF_HOL],baseLeaveDays:LAW.MIN,useHolidays:false,
@@ -607,7 +604,11 @@ async function loadDBFromCloud() {
   }
 }
    
-function save(){try{localStorage.setItem(STORAGE,JSON.stringify(db))}catch{alert(t('aErrSave'))}queueCloudSync()}
+function save(){
+  if(!ACTIVE_TENANT_ID||window.NexusCore?.getActiveTenantId?.()!==ACTIVE_TENANT_ID){alert('Активна організація змінилася або не вибрана. Перезавантажте сторінку.');return;}
+  if(!window.NexusCore?.writeHR?.(db,ACTIVE_TENANT_ID)){alert(t('aErrSave'));return;}
+  queueCloudSync();
+}
 
 /* ── Синхронізація змін співробітників у Supabase (єдина точка — save) ── */
 const UUID_RE=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -619,16 +620,19 @@ function hasPendingSync(){
   return savingEmployeeMain||syncBusy||!!syncTimer||db.employees.some(e=>UUID_RE.test(String(e.id))&&syncedHash.get(e.id)!==empHash(e));
 }
 function queueCloudSync(){
+  if(!ACTIVE_TENANT_ID||window.NexusCore?.getActiveTenantId?.()!==ACTIVE_TENANT_ID)return;
   if(!window.nexusData)return;
   clearTimeout(syncTimer);
   syncTimer=setTimeout(()=>{syncTimer=null;flushCloudSync()},800);
 }
 async function flushCloudSync(){
+  if(!ACTIVE_TENANT_ID||window.NexusCore?.getActiveTenantId?.()!==ACTIVE_TENANT_ID)return;
   if(!window.nexusData)return;
   if(syncBusy){queueCloudSync();return}
   syncBusy=true;
   try{
     for(const e of db.employees.slice()){
+      if(window.NexusCore?.getActiveTenantId?.()!==ACTIVE_TENANT_ID)break;
       if(!UUID_RE.test(String(e.id)))continue;
       if(syncedHash.get(e.id)===empHash(e))continue;
       try{
@@ -2532,7 +2536,7 @@ function impJ(ev){
 function clearAll(){
   if(!reqSet())return;
   if(!confirm(t('aConfClear')))return;
-  localStorage.removeItem(STORAGE);
+  if(!ACTIVE_TENANT_ID||window.NexusCore?.getActiveTenantId?.()!==ACTIVE_TENANT_ID||!window.NexusCore?.removeHR?.(ACTIVE_TENANT_ID)){alert('Не вдалося очистити кеш активної організації.');return;}
   db=loadDB();renderAll();alert(t('aClear'));
 }
 
