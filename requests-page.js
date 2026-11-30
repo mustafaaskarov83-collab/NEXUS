@@ -76,7 +76,7 @@
     if (u.fullName) names.push(normName(u.fullName));
     if (u.username) names.push(normName(u.username));
     try {
-      var hr = JSON.parse(localStorage.getItem('nexus_hr_ua_v2') || '{}');
+      var hr = window.NexusCore?.readHR?.({}) || {};
       var emps = hr.employees || [];
       if (u.employeeId) {
         var e = emps.find(function (x) { return x.id === u.employeeId; });
@@ -100,7 +100,7 @@
   function subProjectIds(x) {
     if (x.projectIds && x.projectIds.length) return x.projectIds;
     try {
-      var hr = JSON.parse(localStorage.getItem('nexus_hr_ua_v2') || '{}');
+      var hr = window.NexusCore?.readHR?.({}) || {};
       var emps = hr.employees || [];
       var emp = x.employeeId ? emps.find(function (e) { return e.id === x.employeeId; }) : null;
       if (!emp && x.employeeName) {
@@ -117,7 +117,7 @@
   function myItems(u) {
     var empId = u.employeeId || null;
     try {
-      var hr = JSON.parse(localStorage.getItem('nexus_hr_ua_v2') || '{}');
+      var hr = window.NexusCore?.readHR?.({}) || {};
       var emps = hr.employees || [];
       if (!empId && u.fullName) {
         var e = emps.find(function (x) {
