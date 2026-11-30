@@ -12,7 +12,6 @@ const CabRequests = (() => {
 
   const TPL_KEY = 'nexus_hr_requests_v1';
   const SUB_KEY = 'nexus_hr_request_submissions_v1';
-  const HR_KEY = 'nexus_hr_ua_v2';
   const USERS_KEY = 'nexus_users_v1';
   const SESSION_KEY = 'nexus_session_v1';
 
