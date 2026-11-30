@@ -819,8 +819,12 @@ const CabRequests = (() => {
     cloud.templates.forEach(template => templateMap.set(template.id, template));
     if (cloud.templates.length) write(TPL_KEY, { templates: Array.from(templateMap.values()) });
 
+    const tenantId = activeTenantId();
     const requestMap = new Map(loadSubs().map(submission => [submission.id, submission]));
-    cloud.requests.forEach(submission => requestMap.set(submission.id, submission));
+    cloud.requests.forEach(submission => requestMap.set(submission.id, {
+      ...submission,
+      tenantId: submission.tenantId || tenantId
+    }));
     if (cloud.requests.length) write(SUB_KEY, { items: Array.from(requestMap.values()) });
     cloudSynced = true;
   }
