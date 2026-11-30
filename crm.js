@@ -4,7 +4,6 @@ const CRM = (() => {
 
   const USERS_KEY = 'nexus_users_v1';
   const SESSION_KEY = 'nexus_session_v1';
-  const HR_KEY = 'nexus_hr_ua_v2';
   const DOC_KEY = 'nexus_documents_v1';
   const CRM_KEY = 'nexus_crm_v1';
   const THEME_KEY = 'nexus_theme_v1';
@@ -91,7 +90,7 @@ const CRM = (() => {
 
   function getEmployees() {
     try {
-      const h = JSON.parse(localStorage.getItem(HR_KEY) || '{}');
+      const h = window.NexusCore?.readHR?.({}) || {};
       const list = h.employees || h.staff || [];
       return Array.isArray(list) ? list.filter(e => e && e.id) : [];
     } catch (e) { return []; }
