@@ -1,7 +1,7 @@
 /* NEXUS ENGENEERING — Projects v1.0 */
 const Projects = (() => {
   const KEY='nexus_projects_v1', USERS='nexus_users_v1', SESSION='nexus_session_v1';
-  const DOC='nexus_documents_v1', INV='nexus_inventory_v1', HR='nexus_hr_ua_v2', TASK='nexus_tasks_v1', FIN='nexus_finance_v1';
+  const DOC='nexus_documents_v1', INV='nexus_inventory_v1', TASK='nexus_tasks_v1', FIN='nexus_finance_v1';
   const read=k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch{return null}};
   let db=load(), editingId=null;
   const STATUS={planning:['Планування','bg-b'],active:['Активний','bg-g'],paused:['Призупинено','bg-o'],done:['Завершено','bg-gr'],cancelled:['Скасовано','bg-r']};
@@ -12,7 +12,7 @@ const Projects = (() => {
   const esc=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
   const fmt=n=>new Intl.NumberFormat('uk-UA',{maximumFractionDigits:2}).format(Number(n)||0);
   function getData(key,prop){const d=read(key);return d&&Array.isArray(d[prop])?d[prop]:[]}
-  function getEmployees(){const d=read(HR);return d&&Array.isArray(d.employees)?d.employees.slice().sort((a,b)=>(a.fullName||'').localeCompare(b.fullName||'')):[]}
+  function getEmployees(){const d=window.NexusCore?.readHR?.({})||{};return Array.isArray(d.employees)?d.employees.slice().sort((a,b)=>(a.fullName||'').localeCompare(b.fullName||'')):[]}
   function getContracts(){return getData(DOC,'docs').filter(d=>d.type==='contract').slice().sort((a,b)=>String(a.num||a.name||'').localeCompare(String(b.num||b.name||''),'uk'));}
   function fillContractSelect(selected=''){const el=document.getElementById('f-contract');if(!el)return;const contracts=getContracts();el.innerHTML='<option value="">— оберіть договір —</option>'+contracts.map(d=>`<option value="${esc(d.id)}">${esc(d.num?`Договір № ${d.num} — ${d.name||'Без назви'}`:(d.name||'Договір без номера'))}</option>`).join('');if(selected)el.value=selected;contractChanged();}
   function contractChanged(){const id=document.getElementById('f-contract')?.value||'';const c=getContracts().find(d=>d.id===id);const amount=document.getElementById('f-amount'),customer=document.getElementById('f-customer'),currency=document.getElementById('f-currency'),start=document.getElementById('f-start'),end=document.getElementById('f-end');if(amount)amount.value=c?(Number(c.amount)||0):0;if(customer)customer.value=c?(c.counter||''):'';if(currency)currency.value=c?(c.currency||'UAH'):'UAH';if(start)start.value=c?(c.date||''):'';if(end)end.value=c?(c.until||''):'';fillAddendumSelect();}
