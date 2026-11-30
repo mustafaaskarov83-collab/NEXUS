@@ -12,13 +12,25 @@ const HrRequests = (() => {
 
   let currentId = null;
 
+  function activeTenantId() {
+    try { return localStorage.getItem('nexus_active_tenant_id') || null; }
+    catch (e) { return null; }
+  }
+
+  function tenantKey(baseKey) {
+    const tenantId = activeTenantId();
+    return tenantId ? baseKey + '::tenant:' + tenantId : null;
+  }
+
   function loadStore() {
+    const key = tenantKey(KEY);
+    if (!key) return { templates: [] };
     try {
       if (window.NexusCore && NexusCore.read) {
-        const d = NexusCore.read(KEY, { templates: [] });
+        const d = NexusCore.read(key, { templates: [] });
         if (d && Array.isArray(d.templates)) return migrate(d);
       }
-      const raw = localStorage.getItem(KEY);
+      const raw = localStorage.getItem(key);
       if (raw) {
         const p = JSON.parse(raw);
         if (p && Array.isArray(p.templates)) return migrate(p);
@@ -36,25 +48,30 @@ const HrRequests = (() => {
     return store;
   }
 
-  function saveStore(store) {
+  function saveStore(store, changedTemplateIds) {
+    const key = tenantKey(KEY);
+    if (!key) {
+      alert('Оберіть активну організацію перед збереженням шаблону.');
+      return false;
+    }
     try {
-      if (window.NexusCore && NexusCore.write) {
-        const saved = NexusCore.write(KEY, store);
-        syncTemplatesToSupabase(store);
-        return saved;
+      const saved = window.NexusCore && NexusCore.write
+        ? NexusCore.write(key, store)
+        : (localStorage.setItem(key, JSON.stringify(store)), true);
+      if (saved && Array.isArray(changedTemplateIds) && changedTemplateIds.length) {
+        syncTemplatesToSupabase(store, changedTemplateIds);
       }
-      localStorage.setItem(KEY, JSON.stringify(store));
-      syncTemplatesToSupabase(store);
-      return true;
+      return saved;
     } catch (e) {
       alert('Не вдалося зберегти (можливо, закінчилося місце в браузері).');
       return false;
     }
   }
 
-  function syncTemplatesToSupabase(store) {
-    if (!window.nexusData) return;
-    (store.templates || []).forEach(template => {
+  function syncTemplatesToSupabase(store, changedTemplateIds) {
+    if (!window.nexusData || !Array.isArray(changedTemplateIds)) return;
+    const changed = new Set(changedTemplateIds);
+    (store.templates || []).filter(template => changed.has(template.id)).forEach(template => {
       nexusData.upsertHrRequestTemplate(template).catch(error =>
         alert('Помилка збереження шаблону заявки в Supabase: ' + (error.message || error))
       );
@@ -264,7 +281,7 @@ const HrRequests = (() => {
       uploadedAt: new Date().toISOString()
     };
     store.templates.push(t);
-    if (!saveStore(store)) return;
+    if (!saveStore(store, [t.id])) return;
     openTemplate(t.id);
     render();
   }
@@ -279,7 +296,7 @@ const HrRequests = (() => {
     store.templates[i].name = title;
     store.templates[i].fullText = fullText;
     store.templates[i].updatedAt = new Date().toISOString();
-    if (!saveStore(store)) return;
+    if (!saveStore(store, [currentId])) return;
     if (window.NexusCore && NexusCore.audit) {
       NexusCore.audit('hr.requests.save', 'requests', { id: currentId, len: fullText.length });
     }
@@ -451,7 +468,8 @@ const HrRequests = (() => {
       }
     }
     if (added) {
-      saveStore(store);
+      const addedIds = store.templates.slice(-added).map(template => template.id);
+      saveStore(store, addedIds);
       render();
       const last = store.templates[store.templates.length - 1];
       if (last) openTemplate(last.id);
@@ -471,7 +489,9 @@ const HrRequests = (() => {
     } catch (e) { return []; }
   }
 
-  function readStoreRaw(key) {
+  function readStoreRaw(baseKey) {
+    const key = tenantKey(baseKey);
+    if (!key) return null;
     try {
       if (window.NexusCore && NexusCore.read) return NexusCore.read(key, null);
       const raw = localStorage.getItem(key);
@@ -628,27 +648,22 @@ const HrRequests = (() => {
   }
 
   async function syncFromSupabase() {
-    if (!window.nexusData) return;
+    const templatesKey = tenantKey(KEY);
+    const submissionsKey = tenantKey(SUB_KEY);
+    if (!window.nexusData || !templatesKey || !submissionsKey) return;
     const cloud = await nexusData.listHrRequests();
     const localStore = loadStore();
-    if (!cloud.templates.length && localStore.templates.length) {
-      for (const template of localStore.templates) await nexusData.upsertHrRequestTemplate(template);
-    } else {
-      const templates = new Map(localStore.templates.map(template => [template.id, template]));
-      cloud.templates.forEach(template => templates.set(template.id, template));
-      saveStore({ templates: Array.from(templates.values()) });
-    }
+    const templates = new Map(localStore.templates.map(template => [template.id, template]));
+    cloud.templates.forEach(template => templates.set(template.id, template));
+    const mergedTemplates = { templates: Array.from(templates.values()) };
+    if (window.NexusCore && NexusCore.write) NexusCore.write(templatesKey, mergedTemplates);
+    else localStorage.setItem(templatesKey, JSON.stringify(mergedTemplates));
 
-    const localRequests = loadSubs();
-    if (!cloud.requests.length && localRequests.length) {
-      for (const request of localRequests) await nexusData.upsertHrRequest(request);
-    } else if (cloud.requests.length) {
-      const requests = new Map(localRequests.map(request => [request.id, request]));
-      cloud.requests.forEach(request => requests.set(request.id, request));
-      const value = { items: Array.from(requests.values()) };
-      if (window.NexusCore && NexusCore.write) NexusCore.write('nexus_hr_request_submissions_v1', value);
-      else localStorage.setItem('nexus_hr_request_submissions_v1', JSON.stringify(value));
-    }
+    const requests = new Map(loadSubs().map(request => [request.id, request]));
+    cloud.requests.forEach(request => requests.set(request.id, request));
+    const value = { items: Array.from(requests.values()) };
+    if (window.NexusCore && NexusCore.write) NexusCore.write(submissionsKey, value);
+    else localStorage.setItem(submissionsKey, JSON.stringify(value));
   }
 
   async function init() {
