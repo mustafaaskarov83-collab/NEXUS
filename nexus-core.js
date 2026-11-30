@@ -227,6 +227,29 @@
     ]
   });
 
+  function getActiveTenantId() {
+    try { const id = String(localStorage.getItem('nexus_active_tenant_id') || '').trim(); return id || null; }
+    catch (_) { return null; }
+  }
+  function hrStorageKey(tenantId) {
+    const id = tenantId === undefined ? getActiveTenantId() : String(tenantId || '').trim();
+    return id ? 'nexus_hr_ua_v2::tenant:' + id : null;
+  }
+  function readHR(fallback, tenantId) {
+    const key = hrStorageKey(tenantId);
+    return key ? read(key, fallback === undefined ? { employees: [], departments: [] } : fallback)
+      : (fallback === undefined ? { employees: [], departments: [] } : fallback);
+  }
+  function writeHR(value, tenantId) {
+    const key = hrStorageKey(tenantId);
+    return key ? write(key, value) : false;
+  }
+  function removeHR(tenantId) {
+    const key = hrStorageKey(tenantId);
+    if (!key) return false;
+    try { localStorage.removeItem(key); return true; } catch (_) { return false; }
+  }
+
   function read(key, fallback) {
     try {
       const raw = localStorage.getItem(key);
@@ -545,7 +568,7 @@
 
   window.NexusCore = Object.freeze({
     VERSION, KEYS, MODULES, MODULE_DEFS, PERMISSIONS,
-    read, write, id, now, getCurrentUser,
+    read, write, getActiveTenantId, hrStorageKey, readHR, writeHR, removeHR, id, now, getCurrentUser,
     hasPermission, canWrite, canEdit, denyEdit, hashPassword,
     hasModuleAccess, requireModule,
     defaultModulesForRole, normalizeModules, fileToModuleId,
