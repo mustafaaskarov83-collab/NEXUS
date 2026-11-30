@@ -5,7 +5,6 @@ const HrRequests = (() => {
   'use strict';
 
   const KEY = 'nexus_hr_requests_v1';
-  const HR_KEY = 'nexus_hr_ua_v2';
   const USERS_KEY = 'nexus_users_v1';
   const SESSION_KEY = 'nexus_session_v1';
   const MAX_BYTES = 2.5 * 1024 * 1024;
