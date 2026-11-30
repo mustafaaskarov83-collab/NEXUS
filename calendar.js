@@ -44,7 +44,7 @@
 
   function linkedEmployee(user) {
     if (!user) return null;
-    const hr = read('nexus_hr_ua_v2', {});
+    const hr = window.NexusCore?.readHR?.({}) || {};
     const emps = Array.isArray(hr.employees) ? hr.employees : [];
     if (user.employeeId) {
       const byId = emps.find(e => e && e.id === user.employeeId);
@@ -394,7 +394,7 @@
     if (!u) { el.style.display = 'none'; return; }
     let linked = null;
     try {
-      const hr = JSON.parse(localStorage.getItem('nexus_hr_ua_v2') || '{}');
+      const hr = window.NexusCore?.readHR?.({}) || {};
       const emps = hr.employees || [];
       if (u.employeeId) linked = emps.find(e => e.id === u.employeeId) || null;
       if (!linked && u.fullName) linked = emps.find(e => (e.fullName || '').trim() === (u.fullName || '').trim()) || null;
