@@ -475,11 +475,6 @@ const CabRequests = (() => {
     }
     text = applyPlaceholders(text, p);
     const items = loadSubs();
-    const tenantId = activeTenantId();
-    if (!tenantId) {
-      notify('Оберіть активну організацію перед створенням заявки.', 'error');
-      return;
-    }
     const sub = {
       id: uid(),
       tenantId,
@@ -886,6 +881,8 @@ const CabRequests = (() => {
     if (!user) {
       return { ok: false, error: 'Користувач не увійшов у систему. Відкрийте index.html і увійдіть.' };
     }
+    const tenantId = activeTenantId();
+    if (!tenantId) return { ok: false, error: 'Оберіть активну організацію перед створенням заявки.' };
     const p = personFromUser();
     function normDate(d) {
       d = String(d || '').trim();
