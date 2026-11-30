@@ -544,7 +544,7 @@ return{
 window.Auth=Auth;
 /* ═══════ APP ═══════ */
 const App=(()=>{
-const ACTIVE_TENANT_ID=window.NexusCore?.getActiveTenantId?.()||null;
+let ACTIVE_TENANT_ID=window.NexusCore?.getActiveTenantId?.()||null;
 const LAW={MIN:24,D12:30,D3:26,MINOR:31,TCH:56,MAX:59,MINC:14,UNP:15};
 const DEF_HOL=['01-01','03-08','05-01','05-09','06-28','07-15','08-24','10-01','12-25'];
 const CMAP={'піб':'fullName','фио':'fullName','ad soyad':'fullName','adsoyad':'fullName',
@@ -561,6 +561,7 @@ function escH(v){return String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;'
 
 function loadDB(){
   try{
+    if(!ACTIVE_TENANT_ID) ACTIVE_TENANT_ID=window.NexusCore?.getActiveTenantId?.()||null;
     const p=window.NexusCore?.readHR?.(null,ACTIVE_TENANT_ID);
     if(p&&Array.isArray(p.employees)){
       if(!Array.isArray(p.departments))p.departments=[];
