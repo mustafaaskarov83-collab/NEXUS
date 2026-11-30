@@ -17,9 +17,15 @@
   }
 
   function normalizeContext(context) {
-    const memberships = Array.isArray(context?.memberships) ? context.memberships : [];
+    const memberships = Array.isArray(context?.memberships)
+      ? context.memberships.filter(item => item && item.status === 'active')
+      : [];
     const permissions = Array.isArray(context?.permissions) ? context.permissions : [];
-    const membership = memberships[0] || null;
+    const storedTenant = localStorage.getItem('nexus_active_tenant_id');
+    const storedCompany = localStorage.getItem('nexus_active_company_id');
+    const membership = memberships.find(item => item.tenant_id === storedTenant)
+      || memberships.find(item => item.company_id && item.company_id === storedCompany)
+      || (memberships.length === 1 ? memberships[0] : null);
     return {
       userId: context?.user_id || null,
       memberships,
