@@ -4,6 +4,16 @@
 
   var filter = 'inbox';
 
+  function activeTenantId() {
+    try { return localStorage.getItem('nexus_active_tenant_id') || null; }
+    catch (e) { return null; }
+  }
+
+  function tenantKey(baseKey) {
+    var tenantId = activeTenantId();
+    return tenantId ? baseKey + '::tenant:' + tenantId : null;
+  }
+
   function user() {
     return window.NexusCore && NexusCore.getCurrentUser ? NexusCore.getCurrentUser() : null;
   }
@@ -41,7 +51,9 @@
 
   function allItems() {
     try {
-      var raw = localStorage.getItem('nexus_hr_request_submissions_v1');
+      var key = tenantKey('nexus_hr_request_submissions_v1');
+      if (!key) return [];
+      var raw = localStorage.getItem(key);
       var p = raw ? JSON.parse(raw) : { items: [] };
       return Array.isArray(p.items) ? p.items : [];
     } catch (e) { return []; }
