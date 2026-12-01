@@ -10,6 +10,10 @@ const Projects = (() => {
     const id=tenantId || activeTenantId();
     return id ? KEY+'::tenant:'+id : KEY;
   }
+  function tenantStorageKey(key){
+    const id=activeTenantId();
+    return id ? key+'::tenant:'+id : key;
+  }
   const DOC='nexus_documents_v1', INV='nexus_inventory_v1', TASK='nexus_tasks_v1', FIN='nexus_finance_v1';
   const read=k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch{return null}};
   let db=load(), editingId=null;
@@ -29,7 +33,7 @@ const Projects = (() => {
   function canEdit(){if(window.NexusCore&&typeof NexusCore.canEdit==='function')return NexusCore.canEdit('projects');const u=user();return !!u&&u.role!=='viewer'}
   const esc=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
   const fmt=n=>new Intl.NumberFormat('uk-UA',{maximumFractionDigits:2}).format(Number(n)||0);
-  function getData(key,prop){const d=read(key);return d&&Array.isArray(d[prop])?d[prop]:[]}
+  function getData(key,prop){const d=read(key===DOC?tenantStorageKey(key):key);return d&&Array.isArray(d[prop])?d[prop]:[]}
   function getEmployees(){const d=window.NexusCore?.readHR?.({})||{};return Array.isArray(d.employees)?d.employees.slice().sort((a,b)=>(a.fullName||'').localeCompare(b.fullName||'')):[]}
   function getContracts(){return getData(DOC,'docs').filter(d=>d.type==='contract').slice().sort((a,b)=>String(a.num||a.name||'').localeCompare(String(b.num||b.name||''),'uk'));}
   function fillContractSelect(selected=''){const el=document.getElementById('f-contract');if(!el)return;const contracts=getContracts();el.innerHTML='<option value="">— оберіть договір —</option>'+contracts.map(d=>`<option value="${esc(d.id)}">${esc(d.num?`Договір № ${d.num} — ${d.name||'Без назви'}`:(d.name||'Договір без номера'))}</option>`).join('');if(selected)el.value=selected;contractChanged();}
@@ -131,7 +135,8 @@ const Projects = (() => {
     return {docs,contracts,contractSum,inv,emps,tasks,ops};
   }
   function linkProjectDocs(p, prev){
-    const raw=read(DOC);
+    const docsKey=tenantStorageKey(DOC);
+    const raw=read(docsKey);
     if(!raw||!Array.isArray(raw.docs))return;
     const ids=new Set([p.contractId,p.addendumId].filter(Boolean));
     const prevContract=prev&&prev.contractId;
@@ -148,7 +153,7 @@ const Projects = (() => {
         d.projectId=''; d.projectCode=''; d.projectName=''; changed=true;
       }
     });
-    if(changed){ try{ localStorage.setItem(DOC, JSON.stringify(raw)); }catch(e){} }
+    if(changed){ try{ localStorage.setItem(docsKey, JSON.stringify(raw)); }catch(e){} }
   }
   function fillSelect(id,selected){const el=document.getElementById(id);if(!el)return;el.innerHTML='<option value="">— без проекту —</option>'+db.projects.filter(p=>p.status!=='cancelled').sort((a,b)=>a.name.localeCompare(b.name)).map(p=>`<option value="${esc(p.id)}">${esc(p.code)} — ${esc(p.name)}</option>`).join('');if(selected)el.value=selected;}
   function reset(){editingId=null;['f-code','f-name','f-contract','f-addendum','f-addendum-amount','f-addendum-date','f-addendum-until','f-manager','f-start','f-end','f-amount','f-project-amount','f-customer','f-description'].forEach(id=>{const e=document.getElementById(id);if(e)e.value=''});const manager=document.getElementById('f-manager');if(manager)manager.value='';document.getElementById('f-status').value='planning';document.getElementById('f-currency').value='UAH';const as=document.getElementById('f-amount-source');if(as)as.value='contract';document.getElementById('form-title').textContent='Новий проект';document.getElementById('btn-save').textContent='Створити проект';const br=document.getElementById('btn-reset');if(br)br.style.display='';showAddendumSection(false);fillContractSelect();}
