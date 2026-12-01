@@ -449,7 +449,10 @@
       const users = safeParse('nexus_users_v1');
       const fleetTenantId = localStorage.getItem('nexus_active_tenant_id');
       const fleet = fleetTenantId ? (safeParse('nexus_fleet_v1::tenant:' + fleetTenantId) || {}) : {};
-      const inv = safeParse('nexus_inventory_v1');
+      const inventoryTenantId = localStorage.getItem('nexus_active_tenant_id');
+      const inv = inventoryTenantId
+        ? safeParse('nexus_inventory_v1::tenant:' + inventoryTenantId)
+        : null;
       let invCount = 0;
       if (Array.isArray(inv)) invCount = inv.length;
       else if (inv && Array.isArray(inv.items)) invCount = inv.items.length;
