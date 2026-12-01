@@ -182,7 +182,9 @@ const Dash = (() => {
       });
     } catch (e) {}
     try {
-      const fl = JSON.parse(localStorage.getItem('nexus_fleet_v1') || '{}');
+      const fleetTenantId = localStorage.getItem('nexus_active_tenant_id');
+      const fleetKey = fleetTenantId ? 'nexus_fleet_v1::tenant:' + fleetTenantId : null;
+      const fl = fleetKey ? JSON.parse(localStorage.getItem(fleetKey) || '{}') : {};
       (fl.vehicles || []).forEach(v => { fleetCost += Number(v.cost || v.price || 0) || 0; });
       (fl.fuel || fl.refuels || []).forEach(r => { fleetCost += Number(r.amount || r.cost || 0) || 0; });
     } catch (e) {}
