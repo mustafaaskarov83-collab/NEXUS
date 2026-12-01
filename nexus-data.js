@@ -1531,8 +1531,10 @@
     };
     const [
       tasks, taskComments, projectMembers, projects, documents, crmActivities,
-      hrRequests, calendarEvents, mailMessages, notifications, vehicles,
-      fuelTransactions, inventoryItems, employees, employeeLinks, serviceRecords
+      hrRequests, hrRequestComments, leaveRecords, sickLeaveRecords, calendarEvents,
+      mailMessages, notifications, vehicles, fuelTransactions, inventoryItems,
+      inventoryAssignments, inventoryMovements, employees, employeeLinks, serviceRecords,
+      documentApprovals, documentVersions, crmDeals, crmParties
     ] = await Promise.all([
       safe('tasks', listTable('projects', 'tasks', 'updated_at', tenantId)),
       safe('taskComments', listTable('projects', 'task_comments', 'created_at', tenantId)),
@@ -1541,23 +1543,34 @@
       safe('documents', listTable('documents', 'documents', 'created_at', tenantId)),
       safe('crmActivities', listTable('crm', 'activities', 'activity_date', tenantId)),
       safe('hrRequests', listTable('hr', 'requests', 'created_at', tenantId)),
+      safe('hrRequestComments', listTable('hr', 'request_comments', 'created_at', tenantId)),
+      safe('leaveRecords', listTable('hr', 'leave_records', 'start_date', tenantId)),
+      safe('sickLeaveRecords', listTable('hr', 'sick_leave_records', 'start_date', tenantId)),
       safe('calendarEvents', listTable('core', 'calendar_events', 'start_at', tenantId)),
       safe('mailMessages', listTable('core', 'mail_messages', 'sent_at', tenantId)),
       safe('notifications', listTable('core', 'notifications', 'created_at', tenantId)),
       safe('vehicles', listTable('fleet', 'vehicles', 'created_at', tenantId)),
       safe('fuelTransactions', listTable('fleet', 'fuel_transactions', 'transaction_date', tenantId)),
       safe('inventoryItems', listTable('inventory', 'items', 'created_at', tenantId)),
+      safe('inventoryAssignments', listTable('inventory', 'assignments', 'created_at', tenantId)),
+      safe('inventoryMovements', listTable('inventory', 'movements', 'created_at', tenantId)),
       safe('employees', listTable('hr', 'employees', 'full_name', tenantId)),
       safe('employeeLinks', listUserEmployeeLinks()),
-      safe('serviceRecords', listTable('fleet', 'vehicle_service_records', 'service_date', tenantId))
+      safe('serviceRecords', listTable('fleet', 'vehicle_service_records', 'service_date', tenantId)),
+      safe('documentApprovals', listTable('documents', 'document_approvals', 'created_at', tenantId)),
+      safe('documentVersions', listTable('documents', 'document_versions', 'created_at', tenantId)),
+      safe('crmDeals', listTable('crm', 'deals', 'created_at', tenantId)),
+      safe('crmParties', listTable('crm', 'parties', 'created_at', tenantId))
     ]);
     return {
       tenantId,
       userId: context.user_id,
       accessErrors,
       tasks, taskComments, projectMembers, projects, documents, crmActivities,
-      hrRequests, calendarEvents, mailMessages, notifications, vehicles,
-      fuelTransactions, inventoryItems, employees, employeeLinks, serviceRecords
+      hrRequests, hrRequestComments, leaveRecords, sickLeaveRecords, calendarEvents,
+      mailMessages, notifications, vehicles, fuelTransactions, inventoryItems,
+      inventoryAssignments, inventoryMovements, employees, employeeLinks, serviceRecords,
+      documentApprovals, documentVersions, crmDeals, crmParties
     };
   }
 
