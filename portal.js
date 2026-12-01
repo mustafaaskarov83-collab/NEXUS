@@ -1076,8 +1076,13 @@ const Portal = (() => {
       const badgeTasks = document.getElementById('nav-badge-tasks');
       if (badgeTasks) { badgeTasks.hidden = !openTasks.length; if (openTasks.length) badgeTasks.textContent = String(openTasks.length); }
 
+      const approvalRows = data.documentApprovals || [];
+      const versionRows = data.documentVersions || [];
+      const approvedDocumentIds = new Set(approvalRows.filter(item => item.approver_id === user.id || (empId && item.approver_id === empId)).map(item => item.document_id));
+      const versionDocumentIds = new Set(versionRows.filter(item => item.created_by === user.id).map(item => item.document_id));
       const documents = (data.documents || []).filter(doc =>
-        (empId && (doc.responsible_employee_id === empId || doc.metadata?.localData?.employeeId === empId)) || doc.created_by === user.id ||
+        (empId && (doc.responsible_employee_id === empId || doc.metadata?.localData?.employeeId === empId)) ||
+        doc.created_by === user.id || approvedDocumentIds.has(doc.id) || versionDocumentIds.has(doc.id) ||
         hasMention([doc.name, doc.number, JSON.stringify(doc.metadata || {})].join(' ')));
       renderList('cab-docs-body', documents, emp ? 'Документів, повʼязаних з вами, поки немає' : 'Немає привʼязки до співробітника',
         doc => row('📄', doc.name || doc.number || doc.type || 'Документ',
@@ -1087,7 +1092,8 @@ const Portal = (() => {
       const projects = data.projects || [];
       const memberProjectIds = new Set(projectMembers.filter(x => empId && x.employee_id === empId).map(x => x.project_id));
       const taskProjectIds = new Set(myTasks.map(x => x.project_id).filter(Boolean));
-      const myProjects = projects.filter(project => memberProjectIds.has(project.id) || taskProjectIds.has(project.id) || project.created_by === user.id ||
+      const myProjects = projects.filter(project => memberProjectIds.has(project.id) || taskProjectIds.has(project.id) ||
+        (empId && project.manager_id === empId) || project.created_by === user.id ||
         hasMention([project.name, project.code, project.description, JSON.stringify(project.metadata || {})].join(' ')));
       const projectMap = new Map(projects.map(project => [project.id, project]));
       renderList('cab-projects-body', myProjects, emp ? 'Ви поки не привʼязані до проектів' : 'Немає привʼязки до співробітника',
@@ -1096,7 +1102,13 @@ const Portal = (() => {
 
       const crmActivities = (data.crmActivities || []).filter(activity =>
         (empId && (activity.employee_id === empId || activity.metadata?.employeeId === empId)) || hasMention([activity.subject, activity.description, JSON.stringify(activity.metadata || {})].join(' ')));
+      const crmDeals = (data.crmDeals || []).filter(deal =>
+        (empId && deal.responsible_employee_id === empId) || hasMention([deal.name, JSON.stringify(deal.metadata || {})].join(' ')));
+      const crmParties = (data.crmParties || []).filter(party =>
+        (empId && party.responsible_employee_id === empId) || party.created_by === user.id ||
+        hasMention([party.name, JSON.stringify(party.metadata || {})].join(' ')));
       const mentionedComments = taskComments.filter(comment => comment.author_id === user.id || hasMention(comment.body));
+      const requestComments = (data.hrRequestComments || []).filter(comment => comment.author_id === user.id || hasMention(comment.body));
       const mentionedTasks = tasks.filter(task => hasMention([task.title, task.description].join(' ')));
       const mentionItems = [
         ...mentionedComments.map(comment => {
@@ -1104,9 +1116,13 @@ const Portal = (() => {
           return { date: comment.created_at, title: task?.title || 'Коментар до задачі', text: comment.body, kind: 'Коментар' };
         }),
         ...mentionedTasks.map(task => ({ date: task.updated_at || task.created_at, title: task.title, text: task.description, kind: 'Згадка в задачі' })),
-        ...crmActivities.map(activity => ({ date: activity.activity_date || activity.created_at, title: activity.subject || 'CRM активність', text: activity.description, kind: 'CRM' }))
+        ...crmActivities.map(activity => ({ date: activity.activity_date || activity.created_at, title: activity.subject || 'CRM активність', text: activity.description, kind: 'CRM' })),
+        ...crmDeals.map(deal => ({ date: deal.updated_at || deal.created_at, title: deal.name, text: deal.stage, kind: 'CRM угода' })),
+        ...crmParties.map(party => ({ date: party.updated_at || party.created_at, title: party.name, text: party.status, kind: 'CRM контрагент' })),
+        ...requestComments.map(comment => ({ date: comment.created_at, title: 'Коментар до кадрової заявки', text: comment.body, kind: 'HR коментар' }))
       ];
       mentionItems.sort((a,b) => String(b.date || '').localeCompare(String(a.date || '')));
+      inventoryMovements.forEach(item => mentionItems.push({ date:item.created_at, title:'Рух інвентарю', text:item.comment || item.type, kind:'Інвентар' }));
       renderList('cab-mentions-body', mentionItems, 'Згадок і коментарів, повʼязаних з вами, не знайдено',
         item => row('＠', item.title, escHtml(item.kind) + ' · ' + fmt(item.date) + (item.text ? ' · ' + escHtml(item.text).slice(0,120) : '')), 12);
 
@@ -1124,6 +1140,9 @@ const Portal = (() => {
           escHtml(vehicle.status || '') + (vehicle.odometer ? ' · ' + Number(vehicle.odometer).toLocaleString('uk-UA') + ' км' : '')), 8);
       const fleetBody = document.getElementById('cab-fleet-body');
       if (fleetBody && myVehicles.length) fleetBody.innerHTML += row('⛽','Паливо за місяць', liters.toFixed(1) + ' л · ' + fmtMoney(fuelAmount));
+      if (fleetBody && serviceRecords.length) fleetBody.innerHTML += '<div class="cab-hr-section">Обслуговування авто</div>' +
+        serviceRecords.slice(0,5).map(item => row('🔧', item.description || 'Сервісний запис',
+          fmt(item.service_date) + (item.status ? ' · ' + escHtml(item.status) : ''))).join('');
 
       const inventory = (data.inventoryItems || []).filter(item => empId && item.employee_id === empId);
       renderList('cab-inventory-body', inventory, emp ? 'Закріпленого інвентарю немає' : 'Немає привʼязки до співробітника',
@@ -1167,6 +1186,9 @@ const Portal = (() => {
 
       const requests = (data.hrRequests || []).filter(request =>
         (empId && (request.employee_id === empId || request.form_data?.employeeId === empId)) || request.initiated_by === user.id);
+      const leaveRecords = (data.leaveRecords || []).filter(item =>
+        (empId && item.employee_id === empId) || item.approver_id === user.id || item.created_by === user.id);
+      const sickLeaveRecords = (data.sickLeaveRecords || []).filter(item => empId && item.employee_id === empId);
       const hrBody = document.getElementById('cab-hr-body');
       if (hrBody) {
         let content = '';
@@ -1190,6 +1212,16 @@ const Portal = (() => {
           row('📄', request.form_data?.title || request.form_data?.name || 'Кадрова заявка',
             escHtml(request.status || '') + ' · ' + fmt(request.created_at))
         ).join('') : '<div class="cabinet-empty">Кадрових заявок немає</div>';
+        if (leaveRecords.length) {
+          content += '<div class="cab-hr-section">Відпустки та погодження</div>' + leaveRecords.slice(0,8).map(item =>
+            row('🌴', item.type || 'Відсутність', fmt(item.start_date) + ' — ' + fmt(item.end_date) + ' · ' + escHtml(item.status || ''))
+          ).join('');
+        }
+        if (sickLeaveRecords.length) {
+          content += '<div class="cab-hr-section">Лікарняні</div>' + sickLeaveRecords.slice(0,5).map(item =>
+            row('＋', 'Лікарняний', fmt(item.start_date) + ' — ' + fmt(item.end_date) + ' · ' + escHtml(item.status || ''))
+          ).join('');
+        }
         hrBody.innerHTML = content;
       }
 
