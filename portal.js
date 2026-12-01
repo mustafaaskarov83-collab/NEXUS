@@ -1068,7 +1068,7 @@ const Portal = (() => {
       const projects = data.projects || [];
       const memberProjectIds = new Set(projectMembers.filter(x => empId && x.employee_id === empId).map(x => x.project_id));
       const taskProjectIds = new Set(myTasks.map(x => x.project_id).filter(Boolean));
-      const myProjects = projects.filter(project => memberProjectIds.has(project.id) || taskProjectIds.has(project.id) ||
+      const myProjects = projects.filter(project => memberProjectIds.has(project.id) || taskProjectIds.has(project.id) || project.created_by === user.id ||
         hasMention([project.name, project.code, project.description, JSON.stringify(project.metadata || {})].join(' ')));
       const projectMap = new Map(projects.map(project => [project.id, project]));
       renderList('cab-projects-body', myProjects, emp ? 'Ви поки не привʼязані до проектів' : 'Немає привʼязки до співробітника',
