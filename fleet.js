@@ -10,7 +10,7 @@ const Fleet = (() => {
   }
   function fleetStorageKey() {
     const tenantId = activeTenantId();
-    return tenantId ? FLEET_KEY + '::tenant:' + tenantId : FLEET_KEY;
+    return tenantId ? FLEET_KEY + '::tenant:' + tenantId : null;
   }
   const DOC_KEY = 'nexus_documents_v1';
   const THEME_KEY = 'nexus_theme_v1';
@@ -76,8 +76,10 @@ const Fleet = (() => {
   }
 
   function loadDB() {
+    const key = fleetStorageKey();
+    if (!key) return { vehicles: [], fuel: [], cards: [], service: [], meta: { version: '1.0', created: new Date().toISOString().slice(0, 10) } };
     try {
-      const r = localStorage.getItem(fleetStorageKey());
+      const r = localStorage.getItem(key);
       if (r) {
         const p = JSON.parse(r);
         if (p && Array.isArray(p.vehicles)) {
@@ -91,9 +93,15 @@ const Fleet = (() => {
     return { vehicles: [], fuel: [], cards: [], service: [], meta: { version: '1.0', created: new Date().toISOString().slice(0, 10) } };
   }
   function writeLocalDB() {
-    try { localStorage.setItem(fleetStorageKey(), JSON.stringify(db)); } catch (e) {}
+    const key = fleetStorageKey();
+    if (!key) return false;
+    try { localStorage.setItem(key, JSON.stringify(db)); return true; } catch (e) { return false; }
   }
   function saveDB() {
+    if (!activeTenantId()) {
+      alert('Оберіть активну компанію перед збереженням автопарку.');
+      return;
+    }
     writeLocalDB();
     if (window.nexusData) {
       nexusData.syncFleetSnapshot(db).catch(error =>
@@ -191,7 +199,9 @@ const Fleet = (() => {
   }
   function getContracts() {
     try {
-      const d = JSON.parse(localStorage.getItem(DOC_KEY) || '{}');
+      const tenantId = activeTenantId();
+      if (!tenantId) return [];
+      const d = JSON.parse(localStorage.getItem(DOC_KEY + '::tenant:' + tenantId) || '{}');
       const docs = d.docs || d.documents || [];
       return docs.filter(x => x.type === 'contract')
         .slice()
@@ -1891,11 +1901,13 @@ const Fleet = (() => {
 
   async function syncFromSupabase() {
     if (!window.nexusData) return;
-    const syncTenantId = activeTenantId();
-    if (!syncTenantId) return;
+    const requestedTenantId = activeTenantId();
+    // listFleet resolves a single membership when no tenant has been selected yet.
+    // It never falls back to the shared legacy localStorage key.
     const cloud = await nexusData.listFleet();
+    const syncTenantId = cloud.tenantId || activeTenantId();
     // Ignore a response if the active tenant changed while loading.
-    if (syncTenantId !== activeTenantId()) return;
+    if (!syncTenantId || (requestedTenantId && requestedTenantId !== syncTenantId) || syncTenantId !== activeTenantId()) return;
     // Supabase is authoritative: never seed an empty tenant from a shared
     // legacy cache and never merge records from another tenant.
     ['vehicles', 'cards', 'fuel', 'service'].forEach(key => {
