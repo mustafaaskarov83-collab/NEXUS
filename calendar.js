@@ -115,7 +115,10 @@
     }
 
     // Fleet service on my vehicles
-    const fleet = read('nexus_fleet_v1', { vehicles: [], service: [] });
+    const fleetTenantId = localStorage.getItem('nexus_active_tenant_id');
+    const fleet = fleetTenantId
+      ? read('nexus_fleet_v1::tenant:' + fleetTenantId, { vehicles: [], service: [] })
+      : { vehicles: [], service: [] };
     const myVehIds = new Set((fleet.vehicles || []).filter(v => empId && v.employeeId === empId).map(v => v.id));
     (fleet.service || []).filter(s => s && myVehIds.has(s.vehicleId) && s.date).forEach(s => {
       const d = String(s.date).slice(0, 10);
