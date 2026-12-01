@@ -125,11 +125,13 @@
     if (error) throw error;
   }
 
-  async function existingId(schema, table, id) {
+  async function existingId(schema, table, id, tenantId) {
     if (!isUuid(id)) return null;
     const supabase = client();
     if (!supabase) throw new Error('Supabase не підключено');
-    const { data, error } = await supabase.schema(schema).from(table).select('id').eq('id', id).maybeSingle();
+    let query = supabase.schema(schema).from(table).select('id').eq('id', id);
+    if (tenantId) query = query.eq('tenant_id', tenantId);
+    const { data, error } = await query.maybeSingle();
     if (error) throw error;
     return data?.id || null;
   }
@@ -1580,10 +1582,15 @@
     if (!supabase) throw new Error('Supabase не підключено');
     const { context, membership } = await tenantMembership();
     const [projectId, employeeId] = await Promise.all([
-      existingId('projects', 'projects', task.projectId),
-      existingId('hr', 'employees', task.employeeId)
+      existingId('projects', 'projects', task.projectId, membership.tenant_id),
+      existingId('hr', 'employees', task.employeeId, membership.tenant_id)
     ]);
     const { id: _localId, ...localData } = task;
+    const safeLocalData = {
+      ...localData,
+      projectId: projectId ? task.projectId : '',
+      employeeId: employeeId ? task.employeeId : ''
+    };
     const payload = {
       id: cloudId('projects', 'tasks', task.id),
       tenant_id: membership.tenant_id,
@@ -1598,7 +1605,7 @@
       metadata: {
         ...(task.metadata || {}),
         legacyId: isUuid(task.id) ? null : String(task.id),
-        localData
+        localData: safeLocalData
       },
       reporter_id: isUuid(context.user_id) ? context.user_id : null,
       updated_at: new Date().toISOString()
