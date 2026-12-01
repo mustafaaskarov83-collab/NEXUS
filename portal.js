@@ -1026,6 +1026,8 @@ const Portal = (() => {
       if (!window.nexusData?.listCabinetData) throw new Error('Сервіс персонального кабінету ще не завантажено');
       const data = await nexusData.listCabinetData();
       if ((getCurrentUser() || {}).id !== user.id) return;
+      const unavailableSections = Object.keys(data.accessErrors || {});
+      if (unavailableSections.length) console.warn('[NEXUS] Частина розділів кабінету недоступна за правами:', data.accessErrors);
 
       const tenantId = data.tenantId;
       const link = (data.employeeLinks || []).find(x => x.user_id === user.id && x.tenant_id === tenantId);
