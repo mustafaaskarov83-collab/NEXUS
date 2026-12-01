@@ -731,6 +731,132 @@ body.nexus-shell-on {
     av.textContent = '';
   }
 
+
+  function mountGlobalHeader(user) {
+    const header = document.querySelector('#nexus-shell-main header.hd, #nexus-shell-main header');
+    if (!header) return;
+    const inner = header.querySelector('.hd-in') || header;
+    let right = header.querySelector('.hd-r, .hd-actions');
+    if (!right) { right = document.createElement('div'); right.className = 'hd-r'; inner.appendChild(right); }
+    header.querySelectorAll('.theme-btn, .portal-theme-btn, .hd-u, .user').forEach(el => {
+      if (!el.closest('.nx-global-actions')) el.classList.add('nx-legacy-header-control');
+    });
+    const actions = document.createElement('div');
+    actions.className = 'nx-global-actions';
+    actions.innerHTML =
+      '<div class="nx-global-company" id="nx-global-company" aria-live="polite"></div>' +
+      '<button type="button" class="nx-global-theme" id="nx-global-theme" title="Змінити тему">🌗</button>' +
+      '<div class="nx-global-profile"><button type="button" class="nx-global-profile-btn" id="nx-global-profile-btn" aria-haspopup="true" aria-expanded="false">' +
+      '<span class="nx-global-avatar" id="nx-global-avatar">?</span><span class="nx-global-profile-info"><strong id="nx-global-name">Користувач</strong><small id="nx-global-role">—</small></span><span>⌄</span></button>' +
+      '<div class="nx-global-menu" id="nx-global-menu" hidden><div class="nx-global-menu-head"><strong id="nx-global-menu-name">—</strong><small id="nx-global-menu-role">—</small></div><a href="index.html">Мій кабінет</a><button type="button" id="nx-global-logout">Вийти з системи</button></div></div>';
+    right.appendChild(actions);
+
+    const roleMap = { admin: 'Адміністратор', manager: 'Менеджер', viewer: 'Перегляд' };
+    const name = user ? (user.fullName || user.username || 'Користувач') : 'Гість';
+    const role = user ? (roleMap[user.role] || user.role || '—') : '—';
+    const initials = name.split(/\s+/).map(part => part[0]).join('').slice(0, 2).toUpperCase() || '?';
+    const put = (id, value) => { const el = document.getElementById(id); if (el) el.textContent = value; };
+    put('nx-global-name', name); put('nx-global-role', role); put('nx-global-avatar', initials);
+    put('nx-global-menu-name', name); put('nx-global-menu-role', role);
+
+    const profileBtn = document.getElementById('nx-global-profile-btn');
+    const menu = document.getElementById('nx-global-menu');
+    profileBtn.addEventListener('click', event => {
+      event.stopPropagation(); menu.hidden = !menu.hidden;
+      profileBtn.setAttribute('aria-expanded', String(!menu.hidden));
+    });
+    document.addEventListener('click', event => {
+      if (!event.target.closest('.nx-global-profile')) {
+        menu.hidden = true; profileBtn.setAttribute('aria-expanded', 'false');
+      }
+    });
+    document.getElementById('nx-global-logout').addEventListener('click', async () => {
+      try { if (window.nexusAuth) await window.nexusAuth.signOut(); } catch (error) { console.warn('[NEXUS] Sign out:', error); }
+      try { localStorage.removeItem('nexus_session_v1'); } catch (_) {}
+      location.href = 'index.html';
+    });
+    document.getElementById('nx-global-theme').addEventListener('click', () => {
+      const current = document.documentElement.getAttribute('data-theme') || 'auto';
+      const next = current === 'dark' ? 'light' : current === 'light' ? 'auto' : 'dark';
+      document.documentElement.setAttribute('data-theme', next);
+      try { localStorage.setItem('nexus_theme_v1', next); } catch (_) {}
+      document.getElementById('nx-global-theme').textContent = next === 'dark' ? '🌙' : next === 'light' ? '☀️' : '🌗';
+    });
+
+    const host = document.getElementById('nx-global-company');
+    if (window.nexusSupabase && host) {
+      window.nexusSupabase.rpc('nexus_list_my_companies').then(({ data, error }) => {
+        if (error) throw error;
+        const companies = Array.isArray(data) ? data : [];
+        if (!companies.length) { host.textContent = 'Фірма не призначена'; return; }
+        const select = document.createElement('select');
+        select.setAttribute('aria-label', 'Оберіть фірму');
+        const tenantId = localStorage.getItem('nexus_active_tenant_id') || '';
+        const companyId = localStorage.getItem('nexus_active_company_id') || '';
+        const active = companies.find(c => c.company_id === companyId) || companies.find(c => c.tenant_id === tenantId);
+        companies.forEach(company => {
+          const option = document.createElement('option');
+          option.value = company.company_id || '';
+          option.dataset.tenant = company.tenant_id || '';
+          option.dataset.name = company.company_name || company.name || '';
+          option.textContent = company.company_name || company.name || 'Фірма';
+          option.selected = !!active && active.company_id === company.company_id;
+          select.appendChild(option);
+        });
+        if (!active) {
+          const option = document.createElement('option');
+          option.value = ''; option.textContent = 'Оберіть фірму'; option.disabled = true; option.selected = true;
+          select.insertBefore(option, select.firstChild);
+        }
+        select.addEventListener('change', () => {
+          const option = select.options[select.selectedIndex];
+          if (!option.value || !option.dataset.tenant) return;
+          localStorage.setItem('nexus_active_company_id', option.value);
+          localStorage.setItem('nexus_active_tenant_id', option.dataset.tenant);
+          localStorage.setItem('nexus_active_company_name', option.dataset.name || option.textContent);
+          location.reload();
+        });
+        const label = document.createElement('label');
+        label.textContent = 'Фірма';
+        host.replaceChildren(label, select);
+      }).catch(error => {
+        console.error('[NEXUS] Не вдалося завантажити список фірм:', error);
+        host.textContent = 'Фірма недоступна';
+        host.title = error.message || String(error);
+      });
+    }
+  }
+
+  function injectGlobalHeaderStyles() {
+    if (document.getElementById('nx-global-header-styles')) return;
+    const style = document.createElement('style');
+    style.id = 'nx-global-header-styles';
+    style.textContent = [
+      '.nx-legacy-header-control{display:none!important}',
+      '.nx-global-actions{display:flex;align-items:center;gap:9px;min-width:0}',
+      '.nx-global-company{display:flex;align-items:center;gap:7px}',
+      '.nx-global-company label{color:var(--text-muted,#64748b);font-size:11px;font-weight:600;white-space:nowrap}',
+      '.nx-global-company select{min-width:170px;max-width:240px;height:36px;padding:0 28px 0 10px;border:1px solid var(--border,#e2e8f0);border-radius:9px;background:var(--g50,#f8fafc);color:var(--text,#0f172a);font:600 12px var(--font,Inter,sans-serif)}',
+      '.nx-global-theme,.nx-global-profile-btn{min-height:36px;border:1px solid var(--border,#e2e8f0);border-radius:9px;background:var(--g50,#f8fafc);color:var(--text,#0f172a);cursor:pointer}',
+      '.nx-global-theme{width:36px;font-size:15px}',
+      '.nx-global-profile{position:relative}',
+      '.nx-global-profile-btn{display:flex;align-items:center;gap:8px;padding:3px 9px 3px 4px}',
+      '.nx-global-avatar{width:29px;height:29px;display:grid;place-items:center;border-radius:8px;background:linear-gradient(135deg,#fbbf24,#f59e0b);color:#78350f;font-size:11px;font-weight:800}',
+      '.nx-global-profile-info{display:flex;flex-direction:column;text-align:left;line-height:1.25}',
+      '.nx-global-profile-info strong{font-size:11.5px;color:var(--text,#0f172a)}',
+      '.nx-global-profile-info small{font-size:10px;color:var(--text-muted,#64748b)}',
+      '.nx-global-menu{position:absolute;right:0;top:calc(100% + 8px);z-index:1200;min-width:205px;padding:7px;border:1px solid var(--border,#e2e8f0);border-radius:11px;background:var(--bg-card,#fff);box-shadow:0 12px 30px rgba(15,23,42,.16)}',
+      '.nx-global-menu[hidden]{display:none}',
+      '.nx-global-menu-head{display:flex;flex-direction:column;gap:2px;padding:9px;border-bottom:1px solid var(--border,#e2e8f0)}',
+      '.nx-global-menu-head small{color:var(--text-muted,#64748b)}',
+      '.nx-global-menu a,.nx-global-menu button{display:block;width:100%;padding:9px;border:0;border-radius:7px;background:transparent;color:var(--text,#0f172a);text-align:left;text-decoration:none;font:inherit;cursor:pointer}',
+      '.nx-global-menu a:hover,.nx-global-menu button:hover{background:var(--g50,#f8fafc)}',
+      '.nx-shell-foot #nx-shell-theme,.nx-shell-foot #nx-shell-logout{display:none!important}',
+      '@media(max-width:760px){.nx-global-actions{gap:5px}.nx-global-company label,.nx-global-profile-info{display:none}.nx-global-company select{min-width:115px;max-width:145px}.nx-global-profile-btn{padding:3px}}'
+    ].join('');
+    document.head.appendChild(style);
+  }
+
   function mount() {
     injectStyles();
     const user = currentUser();
@@ -753,6 +879,8 @@ body.nexus-shell-on {
     document.body.insertBefore(aside, document.body.firstChild);
 
     wrapMain();
+    injectGlobalHeaderStyles();
+    mountGlobalHeader(user);
     applyPhoto(user);
     bindActions();
   }
