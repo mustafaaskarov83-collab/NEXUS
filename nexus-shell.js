@@ -738,17 +738,18 @@ body.nexus-shell-on {
     const inner = header.querySelector('.hd-in') || header;
     let right = header.querySelector('.hd-r, .hd-actions');
     if (!right) { right = document.createElement('div'); right.className = 'hd-r'; inner.appendChild(right); }
+
     header.querySelectorAll('.theme-btn, .portal-theme-btn, .hd-u, .user').forEach(el => {
       if (!el.closest('.nx-global-actions')) el.classList.add('nx-legacy-header-control');
     });
+
     const actions = document.createElement('div');
     actions.className = 'nx-global-actions';
     actions.innerHTML =
       '<div class="nx-global-company" id="nx-global-company" aria-live="polite"></div>' +
-      '<button type="button" class="nx-global-theme" id="nx-global-theme" title="Змінити тему">🌗</button>' +
+      '<button type="button" class="nx-global-theme" id="nx-global-theme" title="Змінити тему" aria-label="Змінити тему">🌗</button>' +
       '<div class="nx-global-profile"><button type="button" class="nx-global-profile-btn" id="nx-global-profile-btn" aria-haspopup="true" aria-expanded="false">' +
-      '<span class="nx-global-avatar" id="nx-global-avatar">?</span><span class="nx-global-profile-info"><strong id="nx-global-name">Користувач</strong><small id="nx-global-role">—</small></span><span>⌄</span></button>' +
-      '<div class="nx-global-menu" id="nx-global-menu" hidden><div class="nx-global-menu-head"><strong id="nx-global-menu-name">—</strong><small id="nx-global-menu-role">—</small></div><a href="index.html">Мій кабінет</a><button type="button" id="nx-global-change-pwd" hidden>Змінити пароль</button><button type="button" id="nx-global-logout">Вийти з системи</button></div></div>';
+      '<span class="nx-global-avatar" id="nx-global-avatar">?</span><span class="nx-global-profile-info"><strong id="nx-global-name">Користувач</strong><small id="nx-global-role">—</small></span><span>⌄</span></button></div>';
     right.appendChild(actions);
 
     const roleMap = { admin: 'Адміністратор', manager: 'Менеджер', viewer: 'Перегляд' };
@@ -757,35 +758,73 @@ body.nexus-shell-on {
     const initials = name.split(/\s+/).map(part => part[0]).join('').slice(0, 2).toUpperCase() || '?';
     const put = (id, value) => { const el = document.getElementById(id); if (el) el.textContent = value; };
     put('nx-global-name', name); put('nx-global-role', role); put('nx-global-avatar', initials);
+
+    // Keep the menu in body to avoid clipping/stacking-context issues in module headers.
+    let menu = document.getElementById('nx-global-menu');
+    if (menu) menu.remove();
+    menu = document.createElement('div');
+    menu.className = 'nx-global-menu';
+    menu.id = 'nx-global-menu';
+    menu.hidden = true;
+    menu.innerHTML =
+      '<div class="nx-global-menu-head"><strong id="nx-global-menu-name"></strong><small id="nx-global-menu-role"></small></div>' +
+      '<a href="index.html">Мій кабінет</a><button type="button" id="nx-global-change-pwd" hidden>Змінити пароль</button>' +
+      '<button type="button" id="nx-global-logout">Вийти з системи</button>';
+    document.body.appendChild(menu);
     put('nx-global-menu-name', name); put('nx-global-menu-role', role);
 
     const profileBtn = document.getElementById('nx-global-profile-btn');
-    const menu = document.getElementById('nx-global-menu');
+    const closeMenu = () => {
+      menu.hidden = true;
+      profileBtn.setAttribute('aria-expanded', 'false');
+    };
+    const openMenu = () => {
+      const rect = profileBtn.getBoundingClientRect();
+      menu.hidden = false;
+      menu.style.position = 'fixed';
+      menu.style.top = Math.min(rect.bottom + 8, window.innerHeight - menu.offsetHeight - 12) + 'px';
+      menu.style.right = Math.max(12, window.innerWidth - rect.right) + 'px';
+      menu.style.left = 'auto';
+      profileBtn.setAttribute('aria-expanded', 'true');
+    };
     profileBtn.addEventListener('click', event => {
-      event.stopPropagation(); menu.hidden = !menu.hidden;
-      profileBtn.setAttribute('aria-expanded', String(!menu.hidden));
-    });
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+      if (menu.hidden) openMenu(); else closeMenu();
+    }, true);
     document.addEventListener('click', event => {
-      if (!event.target.closest('.nx-global-profile')) {
-        menu.hidden = true; profileBtn.setAttribute('aria-expanded', 'false');
-      }
-    });
+      if (event.target !== profileBtn && !profileBtn.contains(event.target) && !menu.contains(event.target)) closeMenu();
+    }, true);
+    window.addEventListener('resize', closeMenu);
+    window.addEventListener('scroll', closeMenu, true);
+
     const changePwdBtn = document.getElementById('nx-global-change-pwd');
     if (window.Auth && typeof window.Auth.openChangePwd === 'function') {
       changePwdBtn.hidden = false;
-      changePwdBtn.addEventListener('click', () => { menu.hidden = true; window.Auth.openChangePwd(); });
+      changePwdBtn.addEventListener('click', () => { closeMenu(); window.Auth.openChangePwd(); });
     }
     document.getElementById('nx-global-logout').addEventListener('click', async () => {
+      try { if (window.Auth && typeof window.Auth.logout === 'function') { window.Auth.logout(); return; } } catch (error) { console.warn('[NEXUS] Sign out:', error); }
       try { if (window.nexusAuth) await window.nexusAuth.signOut(); } catch (error) { console.warn('[NEXUS] Sign out:', error); }
       try { localStorage.removeItem('nexus_session_v1'); } catch (_) {}
       location.href = 'index.html';
     });
-    document.getElementById('nx-global-theme').addEventListener('click', () => {
+
+    const themeButton = document.getElementById('nx-global-theme');
+    const applyTheme = value => {
+      const theme = ['light', 'dark', 'auto'].includes(value) ? value : 'auto';
+      document.documentElement.setAttribute('data-theme', theme);
+      try { localStorage.setItem('nexus_theme_v1', theme); } catch (_) {}
+      themeButton.textContent = theme === 'dark' ? '🌙' : theme === 'light' ? '☀️' : '🌗';
+      themeButton.title = theme === 'dark' ? 'Темна тема' : theme === 'light' ? 'Світла тема' : 'Автоматична тема';
+    };
+    try { applyTheme(localStorage.getItem('nexus_theme_v1') || document.documentElement.getAttribute('data-theme') || 'auto'); }
+    catch (_) { applyTheme('auto'); }
+    themeButton.addEventListener('click', event => {
+      event.preventDefault(); event.stopPropagation();
       const current = document.documentElement.getAttribute('data-theme') || 'auto';
-      const next = current === 'dark' ? 'light' : current === 'light' ? 'auto' : 'dark';
-      document.documentElement.setAttribute('data-theme', next);
-      try { localStorage.setItem('nexus_theme_v1', next); } catch (_) {}
-      document.getElementById('nx-global-theme').textContent = next === 'dark' ? '🌙' : next === 'light' ? '☀️' : '🌗';
+      applyTheme(current === 'dark' ? 'light' : current === 'light' ? 'auto' : 'dark');
     });
 
     const host = document.getElementById('nx-global-company');
@@ -844,19 +883,24 @@ body.nexus-shell-on {
       '.nx-global-company select{min-width:170px;max-width:240px;height:36px;padding:0 28px 0 10px;border:1px solid var(--border,#e2e8f0);border-radius:9px;background:var(--g50,#f8fafc);color:var(--text,#0f172a);font:600 12px var(--font,Inter,sans-serif)}',
       '.nx-global-theme,.nx-global-profile-btn{min-height:36px;border:1px solid var(--border,#e2e8f0);border-radius:9px;background:var(--g50,#f8fafc);color:var(--text,#0f172a);cursor:pointer}',
       '.nx-global-theme{width:36px;font-size:15px}',
-      '.nx-global-profile{position:relative}',
       '.nx-global-profile-btn{display:flex;align-items:center;gap:8px;padding:3px 9px 3px 4px}',
       '.nx-global-avatar{width:29px;height:29px;display:grid;place-items:center;border-radius:8px;background:linear-gradient(135deg,#fbbf24,#f59e0b);color:#78350f;font-size:11px;font-weight:800}',
       '.nx-global-profile-info{display:flex;flex-direction:column;text-align:left;line-height:1.25}',
       '.nx-global-profile-info strong{font-size:11.5px;color:var(--text,#0f172a)}',
       '.nx-global-profile-info small{font-size:10px;color:var(--text-muted,#64748b)}',
-      '.nx-global-menu{position:absolute;right:0;top:calc(100% + 8px);z-index:1200;min-width:205px;padding:7px;border:1px solid var(--border,#e2e8f0);border-radius:11px;background:var(--bg-card,#fff);box-shadow:0 12px 30px rgba(15,23,42,.16)}',
-      '.nx-global-menu[hidden]{display:none}',
+      '.nx-global-menu{position:fixed;z-index:2147483000;min-width:215px;padding:7px;border:1px solid var(--border,#e2e8f0);border-radius:11px;background:var(--bg-card,#fff);color:var(--text,#0f172a);box-shadow:0 12px 30px rgba(15,23,42,.2)}',
+      '.nx-global-menu[hidden]{display:none!important}',
       '.nx-global-menu-head{display:flex;flex-direction:column;gap:2px;padding:9px;border-bottom:1px solid var(--border,#e2e8f0)}',
       '.nx-global-menu-head small{color:var(--text-muted,#64748b)}',
-      '.nx-global-menu a,.nx-global-menu button{display:block;width:100%;padding:9px;border:0;border-radius:7px;background:transparent;color:var(--text,#0f172a);text-align:left;text-decoration:none;font:inherit;cursor:pointer}',
+      '.nx-global-menu a,.nx-global-menu button{display:block;width:100%;padding:10px;border:0;border-radius:7px;background:transparent;color:var(--text,#0f172a);text-align:left;text-decoration:none;font:inherit;cursor:pointer}',
       '.nx-global-menu a:hover,.nx-global-menu button:hover{background:var(--g50,#f8fafc)}',
-      '.nx-shell-foot #nx-shell-theme,.nx-shell-foot #nx-shell-logout{display:none!important}',
+      'html[data-theme="dark"] body{background:var(--bg-page,#080c14)!important;color:var(--text,#e8eef6)!important}',
+      'html[data-theme="dark"] #nexus-shell-main header,html[data-theme="dark"] #nexus-shell-main .panel,html[data-theme="dark"] #nexus-shell-main .card,html[data-theme="dark"] #nexus-shell-main .modal-box,html[data-theme="dark"] #nexus-shell-main .modal-content,html[data-theme="dark"] #nexus-shell-main .auth-card{background:var(--bg-card,#0f1623)!important;color:var(--text,#e8eef6)!important;border-color:var(--border,#1e2a3a)!important}',
+      'html[data-theme="dark"] #nexus-shell-main input,html[data-theme="dark"] #nexus-shell-main select,html[data-theme="dark"] #nexus-shell-main textarea{background:var(--bg-input,#1a2332)!important;color:var(--text,#e8eef6)!important;border-color:var(--border,#1e2a3a)!important}',
+      'html[data-theme="dark"] #nexus-shell-main table,html[data-theme="dark"] #nexus-shell-main th,html[data-theme="dark"] #nexus-shell-main td{color:var(--text,#e8eef6)!important;border-color:var(--border,#1e2a3a)!important}',
+      'html[data-theme="dark"] #nexus-shell-main .hd,html[data-theme="dark"] #nexus-shell-main header.hd{background:var(--bg-card,#0f1623)!important;color:var(--text,#e8eef6)!important}',
+      'html[data-theme="dark"] #nexus-shell-main .hd-un,html[data-theme="dark"] #nexus-shell-main .hd-ur,html[data-theme="dark"] #nexus-shell-main label{color:var(--text-muted,#8b9bb4)}',
+      'html[data-theme="dark"] #nexus-shell-main .btn,html[data-theme="dark"] #nexus-shell-main button{border-color:var(--border,#1e2a3a)}',
       '@media(max-width:760px){.nx-global-actions{gap:5px}.nx-global-company label,.nx-global-profile-info{display:none}.nx-global-company select{min-width:115px;max-width:145px}.nx-global-profile-btn{padding:3px}}'
     ].join('');
     document.head.appendChild(style);
