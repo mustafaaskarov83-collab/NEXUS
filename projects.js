@@ -34,7 +34,7 @@ const Projects = (() => {
   const esc=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
   const fmt=n=>new Intl.NumberFormat('uk-UA',{maximumFractionDigits:2}).format(Number(n)||0);
   function getData(key,prop){
-    const scopedKey = (key===DOC || key===INV) ? tenantStorageKey(key) : key;
+    const scopedKey = (key===DOC || key===INV || key===TASK) ? tenantStorageKey(key) : key;
     if (!scopedKey) return [];
     const d=read(scopedKey);
     return d&&Array.isArray(d[prop])?d[prop]:[];
