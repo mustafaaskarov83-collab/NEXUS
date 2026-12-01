@@ -1057,7 +1057,7 @@ const Portal = (() => {
       const myTasks = tasks.filter(task => {
         const comments = commentsByTask.get(task.id) || [];
         const content = [task.title, task.description, task.metadata?.localData?.description].join(' ');
-        return (empId && task.assignee_id === empId)
+        return (empId && (task.assignee_id === empId || task.metadata?.localData?.employeeId === empId))
           || task.reporter_id === user.id
           || hasMention(content)
           || comments.some(comment => comment.author_id === user.id || hasMention(comment.body));
@@ -1077,7 +1077,7 @@ const Portal = (() => {
       if (badgeTasks) { badgeTasks.hidden = !openTasks.length; if (openTasks.length) badgeTasks.textContent = String(openTasks.length); }
 
       const documents = (data.documents || []).filter(doc =>
-        (empId && doc.responsible_employee_id === empId) || doc.created_by === user.id ||
+        (empId && (doc.responsible_employee_id === empId || doc.metadata?.localData?.employeeId === empId)) || doc.created_by === user.id ||
         hasMention([doc.name, doc.number, JSON.stringify(doc.metadata || {})].join(' ')));
       renderList('cab-docs-body', documents, emp ? 'Документів, повʼязаних з вами, поки немає' : 'Немає привʼязки до співробітника',
         doc => row('📄', doc.name || doc.number || doc.type || 'Документ',
@@ -1095,7 +1095,7 @@ const Portal = (() => {
           statusPill(project.status || 'active') + (memberProjectIds.has(project.id) ? ' · Учасник' : '')), 10);
 
       const crmActivities = (data.crmActivities || []).filter(activity =>
-        (empId && activity.employee_id === empId) || hasMention([activity.subject, activity.description, JSON.stringify(activity.metadata || {})].join(' ')));
+        (empId && (activity.employee_id === empId || activity.metadata?.employeeId === empId)) || hasMention([activity.subject, activity.description, JSON.stringify(activity.metadata || {})].join(' ')));
       const mentionedComments = taskComments.filter(comment => comment.author_id === user.id || hasMention(comment.body));
       const mentionedTasks = tasks.filter(task => hasMention([task.title, task.description].join(' ')));
       const mentionItems = [
@@ -1114,7 +1114,7 @@ const Portal = (() => {
       const myVehicles = vehicles.filter(vehicle => empId && vehicle.employee_id === empId);
       const vehicleIds = new Set(myVehicles.map(vehicle => vehicle.id));
       const fuel = (data.fuelTransactions || []).filter(item =>
-        (empId && item.employee_id === empId) || vehicleIds.has(item.vehicle_id));
+        (empId && (item.employee_id === empId || item.metadata?.localData?.employeeId === empId)) || vehicleIds.has(item.vehicle_id));
       const month = new Date().toISOString().slice(0,7);
       const monthFuel = fuel.filter(item => String(item.transaction_date || '').startsWith(month));
       const liters = monthFuel.reduce((sum,item) => sum + (Number(item.quantity) || 0), 0);
@@ -1141,11 +1141,11 @@ const Portal = (() => {
       renderList('cab-calendar-body', calendarItems, 'Найближчих подій немає',
         item => row('📅', item.title, fmt(item.date) + ' · ' + item.kind), 10);
 
-      const mail = (data.mailMessages || []).filter(message => message.to_user_id === user.id && !message.archived)
+      const mail = (data.mailMessages || []).filter(message => (message.to_user_id === user.id || message.from_user_id === user.id) && !message.archived)
         .sort((a,b) => String(b.sent_at || '').localeCompare(String(a.sent_at || '')));
       renderList('cab-mail-body', mail, 'Вхідних повідомлень немає',
-        message => row('✉', message.subject || '(без теми)', fmt(message.sent_at) + (message.read_at ? '' : ' · Нове')), 8);
-      const unreadMail = mail.filter(message => !message.read_at).length;
+        message => row('✉', message.subject || '(без теми)', fmt(message.sent_at) + (message.from_user_id === user.id ? ' · Надіслано' : (message.read_at ? '' : ' · Нове'))), 8);
+      const unreadMail = mail.filter(message => message.to_user_id === user.id && !message.read_at).length;
       const badgeMail = document.getElementById('nav-badge-mail');
       if (badgeMail) { badgeMail.hidden = !unreadMail; if (unreadMail) badgeMail.textContent = String(unreadMail); }
 
@@ -1166,7 +1166,7 @@ const Portal = (() => {
       }
 
       const requests = (data.hrRequests || []).filter(request =>
-        (empId && request.employee_id === empId) || request.initiated_by === user.id);
+        (empId && (request.employee_id === empId || request.form_data?.employeeId === empId)) || request.initiated_by === user.id);
       const hrBody = document.getElementById('cab-hr-body');
       if (hrBody) {
         if (!emp && !requests.length) {
