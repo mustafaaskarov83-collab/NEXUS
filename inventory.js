@@ -14,7 +14,7 @@ const Inv = (() => {
   }
   function inventoryStorageKey() {
     const tenantId = activeTenantId();
-    return tenantId ? INV_KEY + '::tenant:' + tenantId : INV_KEY;
+    return tenantId ? INV_KEY + '::tenant:' + tenantId : null;
   }
   const THEME_KEY = 'nexus_theme_v1';
 
@@ -36,15 +36,19 @@ const Inv = (() => {
   };
 
   function loadDB() {
+    const key = inventoryStorageKey();
+    if (!key) return { items: [], meta: { created: new Date().toISOString().slice(0,10), version: '1.0' } };
     try {
-      const r = localStorage.getItem(inventoryStorageKey());
+      const r = localStorage.getItem(key);
       if (r) { const p = JSON.parse(r); if (p && p.items) return p; }
     } catch(e){}
     return { items: [], meta: { created: new Date().toISOString().slice(0,10), version: '1.0' } };
   }
 
   function saveDB() {
-    try { localStorage.setItem(inventoryStorageKey(), JSON.stringify(db)); } catch(e){}
+    const key = inventoryStorageKey();
+    if (!key) return;
+    try { localStorage.setItem(key, JSON.stringify(db)); } catch(e){}
   }
 
   function reportCloudError(error) {
