@@ -1008,12 +1008,13 @@ const Portal = (() => {
       const link = (data.employeeLinks || []).find(x => x.user_id === user.id && x.tenant_id === tenantId);
       const empId = link?.employee_id || null;
       const emp = empId ? (data.employees || []).find(x => x.id === empId) : null;
-      const employeeName = String(emp?.fullName || user.fullName || '').trim();
+      const employeeName = String(emp?.full_name || user.fullName || '').trim();
       const norm = value => String(value || '').toLocaleLowerCase('uk-UA').replace(/\\s+/g, ' ').trim();
+      const accountName = user.fullName && norm(user.fullName) !== norm(user.username) ? user.fullName : '';
       const hasMention = value => {
         const hay = norm(value);
         if (!hay) return false;
-        const names = [employeeName, user.fullName, user.username].filter(Boolean).map(norm).filter(x => x.length >= 3);
+        const names = [emp?.full_name, accountName].filter(Boolean).map(norm).filter(x => x.length >= 4);
         return names.some(name => hay.includes(name) || hay.includes('@' + name));
       };
       const fmt = value => fmtDate(value);
@@ -1058,7 +1059,7 @@ const Portal = (() => {
 
       const documents = (data.documents || []).filter(doc =>
         (empId && doc.responsible_employee_id === empId) || doc.created_by === user.id ||
-        hasMention([doc.name, doc.number, doc.metadata?.localData?.notes, doc.metadata?.localData?.title].join(' ')));
+        hasMention([doc.name, doc.number, JSON.stringify(doc.metadata || {})].join(' ')));
       renderList('cab-docs-body', documents, emp ? 'Документів, повʼязаних з вами, поки немає' : 'Немає привʼязки до співробітника',
         doc => row('📄', doc.name || doc.number || doc.type || 'Документ',
           escHtml(doc.type || '') + ' · ' + fmt(doc.document_date || doc.created_at) + (doc.status ? ' · ' + escHtml(doc.status) : '')), 10);
@@ -1068,14 +1069,14 @@ const Portal = (() => {
       const memberProjectIds = new Set(projectMembers.filter(x => empId && x.employee_id === empId).map(x => x.project_id));
       const taskProjectIds = new Set(myTasks.map(x => x.project_id).filter(Boolean));
       const myProjects = projects.filter(project => memberProjectIds.has(project.id) || taskProjectIds.has(project.id) ||
-        hasMention([project.name, project.code, project.description, project.metadata?.manager].join(' ')));
+        hasMention([project.name, project.code, project.description, JSON.stringify(project.metadata || {})].join(' ')));
       const projectMap = new Map(projects.map(project => [project.id, project]));
       renderList('cab-projects-body', myProjects, emp ? 'Ви поки не привʼязані до проектів' : 'Немає привʼязки до співробітника',
         project => row('◇', [project.code, project.name].filter(Boolean).join(' — ') || 'Проект',
           statusPill(project.status || 'active') + (memberProjectIds.has(project.id) ? ' · Учасник' : '')), 10);
 
       const crmActivities = (data.crmActivities || []).filter(activity =>
-        (empId && activity.employee_id === empId) || hasMention([activity.subject, activity.description, activity.metadata?.author].join(' ')));
+        (empId && activity.employee_id === empId) || hasMention([activity.subject, activity.description, JSON.stringify(activity.metadata || {})].join(' ')));
       const mentionedComments = taskComments.filter(comment => comment.author_id === user.id || hasMention(comment.body));
       const mentionedTasks = tasks.filter(task => hasMention([task.title, task.description].join(' ')));
       const mentionItems = [
@@ -1112,7 +1113,7 @@ const Portal = (() => {
 
       const today = new Date().toISOString().slice(0,10);
       const calendarEvents = (data.calendarEvents || []).filter(event =>
-        event.owner_user_id === user.id || hasMention([event.title, event.metadata?.description].join(' ')));
+        event.owner_user_id === user.id || hasMention([event.title, JSON.stringify(event.metadata || {})].join(' ')));
       const calendarItems = [
         ...calendarEvents.map(event => ({ title:event.title, date:event.start_at, kind:'Подія календаря' })),
         ...myTasks.filter(task => task.deadline && String(task.deadline).slice(0,10) >= today)
@@ -1153,9 +1154,9 @@ const Portal = (() => {
           hrBody.innerHTML = '<div class="cabinet-empty">Адміністратор має привʼязати ваш обліковий запис до співробітника в «Користувачі та доступ».</div>';
         } else {
           let content = emp
-            ? '<div class="cab-hr-grid"><div class="cab-hr-block"><div class="cab-hr-label">ПІБ</div><div class="cab-hr-val">' + escHtml(emp.fullName) +
+            ? '<div class="cab-hr-grid"><div class="cab-hr-block"><div class="cab-hr-label">ПІБ</div><div class="cab-hr-val">' + escHtml(emp.full_name) +
               '</div></div><div class="cab-hr-block"><div class="cab-hr-label">Посада</div><div class="cab-hr-val">' + escHtml(emp.position || '—') +
-              '</div></div><div class="cab-hr-block"><div class="cab-hr-label">Прийнято</div><div class="cab-hr-val">' + fmt(emp.hireDate) +
+              '</div></div><div class="cab-hr-block"><div class="cab-hr-label">Прийнято</div><div class="cab-hr-val">' + fmt(emp.hire_date) +
               '</div></div></div>' : '';
           content += requests.length ? '<div class="cab-hr-section">Мої кадрові заявки</div>' + requests.slice(0,8).map(request =>
             row('📄', request.form_data?.title || request.form_data?.name || 'Кадрова заявка',
