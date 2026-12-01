@@ -100,6 +100,17 @@
     return data || [];
   }
 
+  async function listTableFields(schema, table, fields, orderColumn, tenantIdOverride) {
+    const supabase = client();
+    if (!supabase) throw new Error('Supabase не підключено');
+    const tenantId = tenantIdOverride || (await tenantMembership()).membership.tenant_id;
+    let query = supabase.schema(schema).from(table).select(fields).eq('tenant_id', tenantId);
+    if (orderColumn) query = query.order(orderColumn);
+    const { data, error } = await query;
+    if (error) throw error;
+    return data || [];
+  }
+
   async function upsertTable(schema, table, payload) {
     const supabase = client();
     if (!supabase) throw new Error('Supabase не підключено');
@@ -1545,7 +1556,7 @@
       safe('hrRequests', listTable('hr', 'requests', 'created_at', tenantId)),
       safe('hrRequestComments', listTable('hr', 'request_comments', 'created_at', tenantId)),
       safe('leaveRecords', listTable('hr', 'leave_records', 'start_date', tenantId)),
-      safe('sickLeaveRecords', listTable('hr', 'sick_leave_records', 'start_date', tenantId)),
+      safe('sickLeaveRecords', listTableFields('hr', 'sick_leave_records', 'id,tenant_id,employee_id,start_date,end_date,status', 'start_date', tenantId)),
       safe('calendarEvents', listTable('core', 'calendar_events', 'start_at', tenantId)),
       safe('mailMessages', listTable('core', 'mail_messages', 'sent_at', tenantId)),
       safe('notifications', listTable('core', 'notifications', 'created_at', tenantId)),
@@ -1554,7 +1565,7 @@
       safe('inventoryItems', listTable('inventory', 'items', 'created_at', tenantId)),
       safe('inventoryAssignments', listTable('inventory', 'assignments', 'created_at', tenantId)),
       safe('inventoryMovements', listTable('inventory', 'movements', 'created_at', tenantId)),
-      safe('employees', listTable('hr', 'employees', 'full_name', tenantId)),
+      safe('employees', listTableFields('hr', 'employees', 'id,tenant_id,full_name,position,hire_date,archived_at', 'full_name', tenantId)),
       safe('employeeLinks', listUserEmployeeLinks()),
       safe('serviceRecords', listTable('fleet', 'vehicle_service_records', 'service_date', tenantId)),
       safe('documentApprovals', listTable('documents', 'document_approvals', 'created_at', tenantId)),
