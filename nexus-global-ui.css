@@ -33,6 +33,17 @@ header.hd .hd-u { padding: 4px 12px 4px 4px !important; }
 header.hd .hd-un { color: var(--text, #0f172a) !important; font-size: 12.5px !important; }
 header.hd .hd-ur { color: var(--text-muted, #64748b) !important; font-size: 10.5px !important; }
 header.hd + .nav { position: relative; z-index: 20; }
+/* HR tab bar: keep it above dashboard/content inside the shared shell. */
+#nexus-shell-main header.hd + nav.nav {
+  position: sticky !important;
+  top: 48px !important;
+  z-index: 1100 !important;
+  display: block !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  overflow: visible !important;
+  background: var(--bg-card, #fff) !important;
+}
 header.hd ~ main, header.hd ~ .main, header.hd ~ .mn,
 header.hd ~ .rep-main, header.hd ~ .aud-main, header.hd ~ .wh-main {
   max-width: 1440px;
