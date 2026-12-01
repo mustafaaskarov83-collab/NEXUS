@@ -748,7 +748,7 @@ body.nexus-shell-on {
       '<button type="button" class="nx-global-theme" id="nx-global-theme" title="Змінити тему">🌗</button>' +
       '<div class="nx-global-profile"><button type="button" class="nx-global-profile-btn" id="nx-global-profile-btn" aria-haspopup="true" aria-expanded="false">' +
       '<span class="nx-global-avatar" id="nx-global-avatar">?</span><span class="nx-global-profile-info"><strong id="nx-global-name">Користувач</strong><small id="nx-global-role">—</small></span><span>⌄</span></button>' +
-      '<div class="nx-global-menu" id="nx-global-menu" hidden><div class="nx-global-menu-head"><strong id="nx-global-menu-name">—</strong><small id="nx-global-menu-role">—</small></div><a href="index.html">Мій кабінет</a><button type="button" id="nx-global-logout">Вийти з системи</button></div></div>';
+      '<div class="nx-global-menu" id="nx-global-menu" hidden><div class="nx-global-menu-head"><strong id="nx-global-menu-name">—</strong><small id="nx-global-menu-role">—</small></div><a href="index.html">Мій кабінет</a><button type="button" id="nx-global-change-pwd" hidden>Змінити пароль</button><button type="button" id="nx-global-logout">Вийти з системи</button></div></div>';
     right.appendChild(actions);
 
     const roleMap = { admin: 'Адміністратор', manager: 'Менеджер', viewer: 'Перегляд' };
@@ -770,6 +770,11 @@ body.nexus-shell-on {
         menu.hidden = true; profileBtn.setAttribute('aria-expanded', 'false');
       }
     });
+    const changePwdBtn = document.getElementById('nx-global-change-pwd');
+    if (window.Auth && typeof window.Auth.openChangePwd === 'function') {
+      changePwdBtn.hidden = false;
+      changePwdBtn.addEventListener('click', () => { menu.hidden = true; window.Auth.openChangePwd(); });
+    }
     document.getElementById('nx-global-logout').addEventListener('click', async () => {
       try { if (window.nexusAuth) await window.nexusAuth.signOut(); } catch (error) { console.warn('[NEXUS] Sign out:', error); }
       try { localStorage.removeItem('nexus_session_v1'); } catch (_) {}
