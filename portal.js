@@ -13,6 +13,18 @@ const Portal = (() => {
   const INV_KEY = 'nexus_inventory_v1';
   const SESSION_TTL = 12 * 60 * 60 * 1000;
 
+  function inventoryStorageKey() {
+    const tenantId = window.NexusCore?.getActiveTenantId?.() || localStorage.getItem('nexus_active_tenant_id');
+    return tenantId ? INV_KEY + '::tenant:' + tenantId : null;
+  }
+
+  function loadInventory() {
+    const key = inventoryStorageKey();
+    if (!key) return { items: [] };
+    try { return JSON.parse(localStorage.getItem(key) || '{"items":[]}') || { items: [] }; }
+    catch (_) { return { items: [] }; }
+  }
+
   function loadUsers() {
     try {
       const r = localStorage.getItem(USERS_KEY);
@@ -360,7 +372,7 @@ const Portal = (() => {
     } catch(e){}
 
     try {
-      const inv = JSON.parse(localStorage.getItem(INV_KEY) || '{}');
+      const inv = loadInventory();
       const items = inv.items || [];
       invTotal = items.length;
       invCost = items.reduce((s, it) => s + (Number(it.cost) || 0), 0);
@@ -1051,7 +1063,7 @@ const Portal = (() => {
     }
 
     /* Inventory */
-    const invDb = loadJson(INV_KEY, { items: [] });
+    const invDb = loadInventory();
     const items = Array.isArray(invDb.items) ? invDb.items : (Array.isArray(invDb) ? invDb : []);
     const myInv = empId ? items.filter(it => it && it.employeeId === empId) : [];
     const invBody = document.getElementById('cab-inventory-body');
