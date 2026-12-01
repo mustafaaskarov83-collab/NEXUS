@@ -3,6 +3,15 @@ const Fleet = (() => {
   const USERS_KEY = 'nexus_users_v1';
   const SESSION_KEY = 'nexus_session_v1';
   const FLEET_KEY = 'nexus_fleet_v1';
+
+  function activeTenantId() {
+    try { return window.NexusCore?.getActiveTenantId?.() || localStorage.getItem('nexus_active_tenant_id') || null; }
+    catch (_) { return null; }
+  }
+  function fleetStorageKey() {
+    const tenantId = activeTenantId();
+    return tenantId ? FLEET_KEY + '::tenant:' + tenantId : FLEET_KEY;
+  }
   const DOC_KEY = 'nexus_documents_v1';
   const THEME_KEY = 'nexus_theme_v1';
 
@@ -68,7 +77,7 @@ const Fleet = (() => {
 
   function loadDB() {
     try {
-      const r = localStorage.getItem(FLEET_KEY);
+      const r = localStorage.getItem(fleetStorageKey());
       if (r) {
         const p = JSON.parse(r);
         if (p && Array.isArray(p.vehicles)) {
@@ -82,7 +91,7 @@ const Fleet = (() => {
     return { vehicles: [], fuel: [], cards: [], service: [], meta: { version: '1.0', created: new Date().toISOString().slice(0, 10) } };
   }
   function writeLocalDB() {
-    try { localStorage.setItem(FLEET_KEY, JSON.stringify(db)); } catch (e) {}
+    try { localStorage.setItem(fleetStorageKey(), JSON.stringify(db)); } catch (e) {}
   }
   function saveDB() {
     writeLocalDB();
@@ -1882,17 +1891,15 @@ const Fleet = (() => {
 
   async function syncFromSupabase() {
     if (!window.nexusData) return;
-    let cloud = await nexusData.listFleet();
-    const empty = ['vehicles', 'cards', 'fuel', 'service'].every(key => !cloud[key].length);
-    const hasLocal = ['vehicles', 'cards', 'fuel', 'service'].some(key => (db[key] || []).length);
-    if (empty && hasLocal && canEdit()) {
-      await nexusData.syncFleetSnapshot(db);
-      cloud = await nexusData.listFleet();
-    }
+    const syncTenantId = activeTenantId();
+    if (!syncTenantId) return;
+    const cloud = await nexusData.listFleet();
+    // Ignore a response if the active tenant changed while loading.
+    if (syncTenantId !== activeTenantId()) return;
+    // Supabase is authoritative: never seed an empty tenant from a shared
+    // legacy cache and never merge records from another tenant.
     ['vehicles', 'cards', 'fuel', 'service'].forEach(key => {
-      const merged = new Map((db[key] || []).map(item => [item.id, item]));
-      (cloud[key] || []).forEach(item => merged.set(item.id, item));
-      db[key] = Array.from(merged.values());
+      db[key] = Array.isArray(cloud[key]) ? cloud[key] : [];
     });
     writeLocalDB();
     renderVehicles();
