@@ -1506,8 +1506,15 @@
   }
 
   async function markMyNotificationsRead() {
-    const { membership } = await tenantMembership();
-    return rpc('nexus_mark_my_notifications_read', { p_tenant_id: membership.tenant_id });
+    const supabase = client();
+    if (!supabase) throw new Error('Supabase не підключено');
+    const { context, membership } = await tenantMembership();
+    const { error } = await supabase.schema('core').from('notifications')
+      .update({ read_at: new Date().toISOString() })
+      .eq('tenant_id', membership.tenant_id)
+      .eq('user_id', context.user_id)
+      .is('read_at', null);
+    if (error) throw error;
   }
 
   async function listCabinetData() {
