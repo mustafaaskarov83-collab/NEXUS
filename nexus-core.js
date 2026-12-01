@@ -538,7 +538,7 @@
       }
       const s = document.createElement('script');
       s.id = 'nexus-shell-script';
-      s.src = 'nexus-shell.js';
+      s.src = 'nexus-shell.js?v=2';
       s.async = false;
       s.onload = loadNexusUI;
       (document.body || document.documentElement).appendChild(s);
