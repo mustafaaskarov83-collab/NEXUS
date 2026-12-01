@@ -605,6 +605,63 @@ const Portal = (() => {
     };
   }
 
+  async function initCompanySwitcher() {
+    const host = document.getElementById('portal-company-switcher');
+    if (!host || !window.nexusSupabase) return;
+    try {
+      const { data: companies, error } = await window.nexusSupabase.rpc('nexus_list_my_companies');
+      if (error) throw error;
+      const rows = Array.isArray(companies) ? companies : [];
+      host.replaceChildren();
+      if (!rows.length) return;
+
+      const label = document.createElement('label');
+      label.htmlFor = 'portal-company-select';
+      label.textContent = 'Фірма';
+      const select = document.createElement('select');
+      select.id = 'portal-company-select';
+      select.setAttribute('aria-label', 'Оберіть фірму');
+
+      const storedTenant = localStorage.getItem('nexus_active_tenant_id') || '';
+      const storedCompany = localStorage.getItem('nexus_active_company_id') || '';
+      const active = rows.find(c => c.company_id === storedCompany)
+        || rows.find(c => c.tenant_id === storedTenant);
+
+      if (!active) {
+        const placeholder = document.createElement('option');
+        placeholder.value = '';
+        placeholder.textContent = 'Оберіть фірму';
+        placeholder.disabled = true;
+        placeholder.selected = true;
+        select.appendChild(placeholder);
+      }
+
+      rows.forEach(company => {
+        const option = document.createElement('option');
+        option.value = company.company_id || '';
+        option.dataset.tenant = company.tenant_id || '';
+        option.dataset.name = company.company_name || company.name || '';
+        option.textContent = company.company_name || company.name || 'Фірма';
+        option.selected = !!active && active.company_id === company.company_id;
+        select.appendChild(option);
+      });
+
+      select.addEventListener('change', event => {
+        const option = event.target.options[event.target.selectedIndex];
+        if (!option || !option.value || !option.dataset.tenant) return;
+        localStorage.setItem('nexus_active_company_id', option.value);
+        localStorage.setItem('nexus_active_tenant_id', option.dataset.tenant);
+        localStorage.setItem('nexus_active_company_name', option.dataset.name || option.textContent);
+        location.reload();
+      });
+      host.append(label, select);
+    } catch (error) {
+      console.warn('[NEXUS] Не вдалося завантажити список фірм:', error);
+      host.textContent = 'Фірма недоступна';
+      host.title = error?.message || String(error);
+    }
+  }
+
   async function init() {
     // При відкритті index — спочатку вікно входу «Вхід до системи NEXUS».
     // Після успішної авторизації показується головна сторінка порталу.
@@ -615,6 +672,7 @@ const Portal = (() => {
     setInterval(renderQuickStats, 10000);
 
     if (!(await initAuthGate())) return;
+    await initCompanySwitcher();
     renderVersion();
     renderGreeting();
     renderUser();
