@@ -81,8 +81,10 @@
     });
 
     // Tasks deadlines
-    const tasksDb = read('nexus_tasks_v1', { tasks: [] });
-    const tasks = Array.isArray(tasksDb.tasks) ? tasksDb.tasks : (Array.isArray(tasksDb) ? tasksDb : []);
+    const taskTenantId = localStorage.getItem('nexus_active_tenant_id');
+    const taskKey = taskTenantId ? 'nexus_tasks_v1::tenant:' + taskTenantId : null;
+    const tasksDb = taskKey ? read(taskKey, { tasks: [] }) : { tasks: [] };
+    const tasks = Array.isArray(tasksDb.tasks) ? tasksDb.tasks : [];
     tasks.filter(t => t && empId && t.employeeId === empId && (t.deadline || t.due)).forEach(t => {
       const d = String(t.deadline || t.due).slice(0, 10);
       out.push({
