@@ -7,6 +7,11 @@
   if (window.__nexusShellLoaded) return;
   window.__nexusShellLoaded = true;
 
+  // All modules consume the single theme preference set in My Cabinet.
+  try {
+    const savedTheme = localStorage.getItem('nexus_theme_v1') || 'auto';
+    document.documentElement.setAttribute('data-theme', ['light','dark','auto'].includes(savedTheme) ? savedTheme : 'auto');
+  } catch (_) {}
   const PAGE = (location.pathname.split('/').pop() || 'index.html').toLowerCase().split('?')[0].split('#')[0];
   // index.html already has full shell markup
   if (PAGE === 'index.html' || PAGE === '' || PAGE === '/') return;
@@ -586,7 +591,6 @@ body.nexus-shell-on {
       '<div class="nx-shell-foot">' +
         '<div class="nx-shell-meta" id="nx-shell-meta" title="Ctrl+Shift+B — повний бекап"></div>' +
         '<button type="button" id="nx-shell-backup" title="Повний бекап (Ctrl+Shift+B)">💾 Бекап</button>' +
-        '<button type="button" id="nx-shell-theme">🌗 Тема</button>' +
         '<button type="button" class="nx-shell-out" id="nx-shell-logout">🚪 Вийти</button>' +
       '</div>';
 
@@ -688,15 +692,6 @@ body.nexus-shell-on {
     }
     window.addEventListener('nexus-backup-done', refreshShellMeta);
     refreshShellMeta();
-    const themeBtn = document.getElementById('nx-shell-theme');
-    if (themeBtn) {
-      themeBtn.onclick = () => {
-        const cur = document.documentElement.getAttribute('data-theme') || 'auto';
-        const next = cur === 'dark' ? 'light' : cur === 'light' ? 'auto' : 'dark';
-        document.documentElement.setAttribute('data-theme', next);
-        try { localStorage.setItem('nexus_theme_v1', next); } catch (e) {}
-      };
-    }
     const outBtn = document.getElementById('nx-shell-logout');
     if (outBtn) {
       outBtn.onclick = () => {
@@ -747,7 +742,6 @@ body.nexus-shell-on {
     actions.className = 'nx-global-actions';
     actions.innerHTML =
       '<div class="nx-global-company" id="nx-global-company" aria-live="polite"></div>' +
-      '<button type="button" class="nx-global-theme" id="nx-global-theme" title="Змінити тему" aria-label="Змінити тему">🌗</button>' +
       '<div class="nx-global-profile"><button type="button" class="nx-global-profile-btn" id="nx-global-profile-btn" aria-haspopup="true" aria-expanded="false">' +
       '<span class="nx-global-avatar" id="nx-global-avatar">?</span><span class="nx-global-profile-info"><strong id="nx-global-name">Користувач</strong><small id="nx-global-role">—</small></span><span>⌄</span></button></div>';
     right.appendChild(actions);
@@ -814,30 +808,8 @@ body.nexus-shell-on {
       location.href = 'index.html';
     });
 
-    const themeButton = document.getElementById('nx-global-theme');
-    const applyTheme = value => {
-      const theme = ['light', 'dark', 'auto'].includes(value) ? value : 'auto';
-      document.documentElement.setAttribute('data-theme', theme);
-      try { localStorage.setItem('nexus_theme_v1', theme); } catch (_) {}
-      themeButton.textContent = theme === 'dark' ? '🌙' : theme === 'light' ? '☀️' : '🌗';
-      themeButton.title = theme === 'dark' ? 'Темна тема' : theme === 'light' ? 'Світла тема' : 'Автоматична тема';
-    };
-    try { applyTheme(localStorage.getItem('nexus_theme_v1') || document.documentElement.getAttribute('data-theme') || 'auto'); }
-    catch (_) { applyTheme('auto'); }
-    themeButton.addEventListener('click', event => {
-      event.preventDefault();
-      event.stopPropagation();
-      // Keep the shared Theme module state and its button labels in sync.
-      if (window.Theme && typeof window.Theme.cycle === 'function') {
-        window.Theme.cycle();
-        const mode = window.Theme.current || document.documentElement.getAttribute('data-theme') || 'auto';
-        themeButton.textContent = mode === 'dark' ? '🌙' : mode === 'light' ? '☀️' : '🌗';
-        themeButton.title = mode === 'dark' ? 'Темна тема' : mode === 'light' ? 'Світла тема' : 'Автоматична тема';
-      } else {
-        const current = document.documentElement.getAttribute('data-theme') || 'auto';
-        applyTheme(current === 'dark' ? 'light' : current === 'light' ? 'auto' : 'dark');
-      }
-    });
+    // Theme is controlled only from the Cabinet. Other modules read the shared
+    // localStorage preference when the shell starts; no local theme controls here.
 
     const host = document.getElementById('nx-global-company');
     if (window.nexusSupabase && host) {
@@ -893,8 +865,6 @@ body.nexus-shell-on {
       '.nx-global-company{display:flex;align-items:center;gap:7px}',
       '.nx-global-company label{color:var(--text-muted,#64748b);font-size:11px;font-weight:600;white-space:nowrap}',
       '.nx-global-company select{min-width:170px;max-width:240px;height:36px;padding:0 28px 0 10px;border:1px solid var(--border,#e2e8f0);border-radius:9px;background:var(--g50,#f8fafc);color:var(--text,#0f172a);font:600 12px var(--font,Inter,sans-serif)}',
-      '.nx-global-theme,.nx-global-profile-btn{min-height:36px;border:1px solid var(--border,#e2e8f0);border-radius:9px;background:var(--g50,#f8fafc);color:var(--text,#0f172a);cursor:pointer}',
-      '.nx-global-theme{width:36px;font-size:15px}',
       '.nx-global-profile-btn{display:flex;align-items:center;gap:8px;padding:3px 9px 3px 4px}',
       '.nx-global-avatar{width:29px;height:29px;display:grid;place-items:center;border-radius:8px;background:linear-gradient(135deg,#fbbf24,#f59e0b);color:#78350f;font-size:11px;font-weight:800}',
       '.nx-global-profile-info{display:flex;flex-direction:column;text-align:left;line-height:1.25}',
@@ -903,10 +873,10 @@ body.nexus-shell-on {
       '.nx-global-menu{position:fixed;z-index:2147483000;min-width:215px;padding:7px;border:1px solid var(--border,#e2e8f0);border-radius:11px;background:var(--bg-card,#fff);color:var(--text,#0f172a);box-shadow:0 12px 30px rgba(15,23,42,.2)}',
       '.nx-global-menu[hidden]{display:none!important}',
       /* HR keeps its own in-page tab bar; protect it from cross-module shell styling. */
-      '#nexus-shell-main .nav{display:block!important;position:relative!important;visibility:visible!important;opacity:1!important;overflow:visible!important}',
-      '#nexus-shell-main .nav-in{display:flex!important;visibility:visible!important;opacity:1!important;overflow-x:auto!important}',
-      '#nexus-shell-main .nav-in>.nb{display:inline-flex!important;visibility:visible!important;opacity:1!important;flex:0 0 auto!important}',
-      '#nexus-shell-main .nav-in>.nb[hidden]{display:none!important}',
+      '#nexus-shell-main #app>nav.nav{display:block!important;position:relative!important;visibility:visible!important;opacity:1!important;overflow:visible!important;height:auto!important;max-height:none!important}',
+      '#nexus-shell-main #app>nav.nav>.nav-in{display:flex!important;flex-direction:row!important;align-items:stretch!important;visibility:visible!important;opacity:1!important;overflow-x:auto!important;overflow-y:visible!important;height:auto!important;max-height:none!important}',
+      '#nexus-shell-main #app>nav.nav>.nav-in>.nb{display:inline-flex!important;align-items:center!important;visibility:visible!important;opacity:1!important;flex:0 0 auto!important;height:auto!important;min-height:40px!important}',
+      '#nexus-shell-main #app>nav.nav>.nav-in>.nb[hidden]{display:none!important}',
       '.nx-global-menu-head{display:flex;flex-direction:column;gap:2px;padding:9px;border-bottom:1px solid var(--border,#e2e8f0)}',
       '.nx-global-menu-head small{color:var(--text-muted,#64748b)}',
       '.nx-global-menu a,.nx-global-menu button{display:block;width:100%;padding:10px;border:0;border-radius:7px;background:transparent;color:var(--text,#0f172a);text-align:left;text-decoration:none;font:inherit;cursor:pointer}',
