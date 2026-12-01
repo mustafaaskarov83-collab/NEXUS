@@ -459,7 +459,10 @@
       else if (inv && Array.isArray(inv.inventory)) invCount = inv.inventory.length;
       const proj = safeParse('nexus_projects_v1');
       const projList = proj && Array.isArray(proj.projects) ? proj.projects : (Array.isArray(proj) ? proj : []);
-      const tasksDb = safeParse('nexus_tasks_v1');
+      const taskTenantId = localStorage.getItem('nexus_active_tenant_id');
+      const tasksDb = taskTenantId
+        ? safeParse('nexus_tasks_v1::tenant:' + taskTenantId)
+        : null;
       const tasks = tasksDb && Array.isArray(tasksDb.tasks) ? tasksDb.tasks : [];
       const docs = safeParse('nexus_documents_v1');
       let docCount = 0;
