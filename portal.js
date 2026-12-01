@@ -708,6 +708,9 @@ const Portal = (() => {
     try {
       const result = await nexusAuth.manageUsers({ action: 'list' });
       managedUsers = Array.isArray(result.users) ? result.users : [];
+      const links = await nexusData.listUserEmployeeLinks();
+      const linkByUser = new Map((links || []).map(link => [link.user_id, link.employee_id]));
+      managedUsers = managedUsers.map(item => ({ ...item, employeeId: linkByUser.get(item.id) || null }));
     } catch (e) {
       console.error('[NEXUS] Не вдалося завантажити користувачів:', e);
       el.innerHTML = '<div class="tm">Помилка завантаження: ' + escHtml(e.message || e) + '</div>';
@@ -829,6 +832,7 @@ const Portal = (() => {
     document.getElementById('u-login').disabled = false;
     document.getElementById('u-name').value = '';
     document.getElementById('u-role').value = 'manager';
+    document.getElementById('u-role').disabled = false;
     document.getElementById('u-pass').value = '';
     document.getElementById('u-pass-hint').textContent = '* (мін. 8 символів)';
     fillEmployeeSelect('');
@@ -851,6 +855,7 @@ const Portal = (() => {
     document.getElementById('u-login').disabled = true;
     document.getElementById('u-name').value = u.fullName || '';
     document.getElementById('u-role').value = u.role || 'manager';
+    document.getElementById('u-role').disabled = id === (getCurrentUser() || {}).id;
     document.getElementById('u-pass').value = '';
     document.getElementById('u-pass-hint').textContent = '(введіть, щоб скинути пароль; мін. 8 символів)';
     fillEmployeeSelect(u.employeeId || '');
@@ -905,13 +910,14 @@ const Portal = (() => {
       userId: editingUserId,
       username: login,
       fullName: name || (emp && emp.fullName) || login,
-      employeeId: employeeId || null,
+      employeeId: null,
       role,
       modules
     };
     if (!isEditing) payload.password = pass;
     try {
       const result = await nexusAuth.manageUsers(payload);
+      await nexusData.setUserEmployeeLink(result.userId || editingUserId, employeeId || null);
       if (isEditing && pass) {
         await nexusAuth.manageUsers({ action: 'reset_password', userId: result.userId || editingUserId, password: pass });
       }
@@ -947,20 +953,11 @@ const Portal = (() => {
   }
 
   function findLinkedEmployee(user) {
-    if (!user) return null;
+    if (!user || !user.employeeId) return null;
     let hr = {};
     try { hr = window.NexusCore?.readHR?.({}) || {}; } catch (e) {}
-    const emps = Array.isArray(hr.employees) ? hr.employees : [];
-    if (user.employeeId) {
-      const byId = emps.find(e => e && e.id === user.employeeId);
-      if (byId) return byId;
-    }
-    const un = normName(user.fullName || user.username);
-    if (!un) return null;
-    return emps.find(e => {
-      const n = normName(e.fullName);
-      return n && (n === un || n.includes(un) || un.includes(n));
-    }) || null;
+    const employees = Array.isArray(hr.employees) ? hr.employees : [];
+    return employees.find(employee => employee && employee.id === user.employeeId) || null;
   }
 
   function loadJson(key, fallback) {
