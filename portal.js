@@ -748,6 +748,10 @@ const Portal = (() => {
       }).join('');
       const employeeCell = '<select id="u-employee-link-' + escHtml(u.id) + '" class="form-control" style="max-width:230px">' +
         employeeOptions + '</select> <button class="btn bs bsm" type="button" onclick="Portal.saveEmployeeLink(\'' + u.id + '\')">Зберегти</button>';
+      const actions = u.id === (getCurrentUser() || {}).id || u.status === 'suspended'
+        ? ''
+        : '<button class="btn bs bsm" type="button" onclick="Portal.editUser(\'' + u.id + '\')">✏️</button> ' +
+          '<button class="btn bd bsm" type="button" onclick="Portal.deleteUser(\'' + u.id + '\')">×</button>';
       h += '<tr>' +
         '<td><b>' + escHtml(u.username) + '</b></td>' +
         '<td>' + escHtml(u.fullName || '—') + '</td>' +
