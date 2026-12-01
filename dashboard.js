@@ -177,7 +177,9 @@ const Dash = (() => {
       });
     } catch (e) {}
     try {
-      const t = JSON.parse(localStorage.getItem('nexus_tasks_v1') || '{}');
+      const taskTenantId = localStorage.getItem('nexus_active_tenant_id');
+      const taskKey = taskTenantId ? 'nexus_tasks_v1::tenant:' + taskTenantId : null;
+      const t = taskKey ? JSON.parse(localStorage.getItem(taskKey) || '{}') : {};
       (t.tasks || []).forEach(x => { if (x && x.status !== 'done' && x.status !== 'closed') tasksOpen++; });
     } catch (e) {}
     try {
