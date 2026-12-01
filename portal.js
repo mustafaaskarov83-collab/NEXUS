@@ -1015,7 +1015,10 @@ const Portal = (() => {
     }
 
     /* Fleet + fuel */
-    const fleetDb = loadJson('nexus_fleet_v1', { vehicles: [], fuel: [] });
+    const fleetTenantId = localStorage.getItem('nexus_active_tenant_id');
+    const fleetDb = fleetTenantId
+      ? loadJson('nexus_fleet_v1::tenant:' + fleetTenantId, { vehicles: [], fuel: [] })
+      : { vehicles: [], fuel: [] };
     const vehicles = Array.isArray(fleetDb.vehicles) ? fleetDb.vehicles : [];
     const fuel = Array.isArray(fleetDb.fuel) ? fleetDb.fuel : [];
     const myVehs = empId ? vehicles.filter(v => v && v.employeeId === empId) : [];
