@@ -63,7 +63,7 @@
       'Реєстр projects[]: name, status, code, manager, managerUserId…. Центральна сутність: інші модулі можуть мати projectId / projectIds.\n' +
       'PM погоджує заявки, якщо він керівник проекту заявника.\n\n' +
 
-      '# 9. ЗАДАЧІ (tasks.html, nexus_tasks_v1)\n' +
+      '# 9. ЗАДАЧІ (tasks.html, nexus_tasks_v1::tenant:<activeTenantId>)\n' +
       'Канбан: tasks[] зі status (наприклад todo/progress/done), title, deadline, assignee. Роль viewer — без змін.\n\n' +
 
       '# 10. ФІНАНСИ (finance.html, nexus_finance_v1)\n' +
@@ -667,10 +667,11 @@
       if (isPlainObject(proj)) lines.push.apply(lines, dumpObject('projects root', proj, ['projects']));
     }
 
-    const tasksDb = safeParse('nexus_tasks_v1');
+    const taskTenantId = localStorage.getItem('nexus_active_tenant_id');
+    const tasksDb = taskTenantId ? safeParse('nexus_tasks_v1::tenant:' + taskTenantId) : null;
     if (tasksDb != null) {
-      lines.push('\n### Задачі (nexus_tasks_v1)');
-      const tasks = isPlainObject(tasksDb) ? (tasksDb.tasks || []) : (Array.isArray(tasksDb) ? tasksDb : []);
+      lines.push('\n### Задачі активної фірми (nexus_tasks_v1::tenant)');
+      const tasks = isPlainObject(tasksDb) ? (tasksDb.tasks || []) : [];
       lines.push.apply(lines, dumpArray('tasks', tasks, null));
       if (isPlainObject(tasksDb)) lines.push.apply(lines, dumpObject('tasks root', tasksDb, ['tasks']));
     }
