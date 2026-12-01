@@ -1078,8 +1078,10 @@ const Portal = (() => {
 
       const approvalRows = data.documentApprovals || [];
       const versionRows = data.documentVersions || [];
-      const approvedDocumentIds = new Set(approvalRows.filter(item => item.approver_id === user.id || (empId && item.approver_id === empId)).map(item => item.document_id));
-      const versionDocumentIds = new Set(versionRows.filter(item => item.created_by === user.id).map(item => item.document_id));
+      const approvedDocumentIds = new Set(approvalRows.filter(item =>
+        item.approver_id === user.id || (empId && item.approver_id === empId) || hasMention(item.comment)).map(item => item.document_id));
+      const versionDocumentIds = new Set(versionRows.filter(item =>
+        item.created_by === user.id || hasMention(item.file_name)).map(item => item.document_id));
       const documents = (data.documents || []).filter(doc =>
         (empId && (doc.responsible_employee_id === empId || doc.metadata?.localData?.employeeId === empId)) ||
         doc.created_by === user.id || approvedDocumentIds.has(doc.id) || versionDocumentIds.has(doc.id) ||
@@ -1110,7 +1112,8 @@ const Portal = (() => {
       const mentionedComments = taskComments.filter(comment => comment.author_id === user.id || hasMention(comment.body));
       const requestComments = (data.hrRequestComments || []).filter(comment => comment.author_id === user.id || hasMention(comment.body));
       const inventoryMovements = (data.inventoryMovements || []).filter(item =>
-        (empId && (item.from_employee_id === empId || item.to_employee_id === empId)) || item.created_by === user.id);
+        (empId && (item.from_employee_id === empId || item.to_employee_id === empId)) ||
+        item.created_by === user.id || hasMention(item.comment));
       const mentionedTasks = tasks.filter(task => hasMention([task.title, task.description].join(' ')));
       const mentionItems = [
         ...mentionedComments.map(comment => {
@@ -1129,11 +1132,13 @@ const Portal = (() => {
         item => row('＠', item.title, escHtml(item.kind) + ' · ' + fmt(item.date) + (item.text ? ' · ' + escHtml(item.text).slice(0,120) : '')), 12);
 
       const vehicles = data.vehicles || [];
-      const myVehicles = vehicles.filter(vehicle => empId &&
-        (vehicle.employee_id === empId || vehicle.metadata?.localData?.employeeId === empId));
+      const myVehicles = vehicles.filter(vehicle => (empId &&
+        (vehicle.employee_id === empId || vehicle.metadata?.localData?.employeeId === empId)) ||
+        hasMention([vehicle.plate_number, vehicle.make, vehicle.model, JSON.stringify(vehicle.metadata || {})].join(' ')));
       const vehicleIds = new Set(myVehicles.map(vehicle => vehicle.id));
       const serviceRecords = (data.serviceRecords || []).filter(item =>
-        vehicleIds.has(item.vehicle_id) || item.created_by === user.id);
+        vehicleIds.has(item.vehicle_id) || item.created_by === user.id ||
+        hasMention([item.description, JSON.stringify(item.metadata || {})].join(' ')));
       const fuel = (data.fuelTransactions || []).filter(item =>
         (empId && (item.employee_id === empId || item.metadata?.localData?.employeeId === empId)) || vehicleIds.has(item.vehicle_id));
       const month = new Date().toISOString().slice(0,7);
@@ -1149,10 +1154,12 @@ const Portal = (() => {
         serviceRecords.slice(0,5).map(item => row('🔧', item.description || 'Сервісний запис',
           fmt(item.service_date) + (item.status ? ' · ' + escHtml(item.status) : ''))).join('');
 
-      const inventoryAssignments = (data.inventoryAssignments || []).filter(item => empId && item.employee_id === empId);
+      const inventoryAssignments = (data.inventoryAssignments || []).filter(item =>
+        (empId && item.employee_id === empId) || hasMention(item.note));
       const assignedItemIds = new Set(inventoryAssignments.map(item => item.item_id));
-      const inventory = (data.inventoryItems || []).filter(item => empId &&
-        (item.employee_id === empId || item.metadata?.localData?.employeeId === empId || assignedItemIds.has(item.id)));
+      const inventory = (data.inventoryItems || []).filter(item =>
+        (empId && (item.employee_id === empId || item.metadata?.localData?.employeeId === empId || assignedItemIds.has(item.id))) ||
+        hasMention([item.name, JSON.stringify(item.metadata || {})].join(' ')));
       renderList('cab-inventory-body', inventory, emp ? 'Закріпленого інвентарю немає' : 'Немає привʼязки до співробітника',
         item => row('📦', item.name, escHtml(item.category || '') + (item.inventory_number ? ' · ' + escHtml(item.inventory_number) : '') +
           (item.serial_number ? ' · s/n ' + escHtml(item.serial_number) : '')), 10);
@@ -1193,9 +1200,11 @@ const Portal = (() => {
       }
 
       const requests = (data.hrRequests || []).filter(request =>
-        (empId && (request.employee_id === empId || request.form_data?.employeeId === empId)) || request.initiated_by === user.id);
+        (empId && (request.employee_id === empId || request.form_data?.employeeId === empId)) ||
+        request.initiated_by === user.id || hasMention(JSON.stringify(request.form_data || {})));
       const leaveRecords = (data.leaveRecords || []).filter(item =>
-        (empId && item.employee_id === empId) || item.approver_id === user.id || item.created_by === user.id);
+        (empId && item.employee_id === empId) || item.approver_id === user.id || item.created_by === user.id ||
+        hasMention([item.comment, JSON.stringify(item.metadata || {})].join(' ')));
       const sickLeaveRecords = (data.sickLeaveRecords || []).filter(item => empId && item.employee_id === empId);
       const hrBody = document.getElementById('cab-hr-body');
       if (hrBody) {
