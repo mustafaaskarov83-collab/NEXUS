@@ -175,9 +175,10 @@ const Doc = (() => {
 
   function getCrmClients() {
     try {
-      const raw = localStorage.getItem('nexus_crm_v1');
-      if (!raw) return [];
-      const p = JSON.parse(raw);
+      if (window.NexusCore?.getCrmClients) return NexusCore.getCrmClients();
+      const tenantId = localStorage.getItem('nexus_active_tenant_id');
+      const key = tenantId ? 'nexus_crm_v1::tenant:' + tenantId : 'nexus_crm_v1';
+      const p = JSON.parse(localStorage.getItem(key) || '{}');
       return Array.isArray(p.clients) ? p.clients.filter(c => c && c.id && c.name) : [];
     } catch (e) { return []; }
   }
