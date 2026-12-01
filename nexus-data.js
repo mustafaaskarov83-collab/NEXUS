@@ -1565,7 +1565,7 @@
       safe('inventoryItems', listTable('inventory', 'items', 'created_at', tenantId)),
       safe('inventoryAssignments', listTable('inventory', 'assignments', 'created_at', tenantId)),
       safe('inventoryMovements', listTable('inventory', 'movements', 'created_at', tenantId)),
-      safe('employees', listTableFields('hr', 'employees', 'id,tenant_id,full_name,position,hire_date,archived_at', 'full_name', tenantId)),
+      safe('employees', listTableFields('hr', 'employees', 'id,tenant_id,full_name,position,hire_date,manager_id,archived_at', 'full_name', tenantId)),
       safe('employeeLinks', listUserEmployeeLinks()),
       safe('serviceRecords', listTable('fleet', 'vehicle_service_records', 'service_date', tenantId)),
       safe('documentApprovals', listTable('documents', 'document_approvals', 'created_at', tenantId)),
