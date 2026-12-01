@@ -148,7 +148,9 @@ const Reports = (() => {
       : { vehicles: [], fuel: [], service: [], cards: [] };
   }
   function inv() {
-    const d = readLS('nexus_inventory_v1', { items: [] });
+    const tenantId = localStorage.getItem('nexus_active_tenant_id');
+    if (!tenantId) return [];
+    const d = readLS('nexus_inventory_v1::tenant:' + tenantId, { items: [] });
     return Array.isArray(d.items) ? d.items : [];
   }
   function crm() {
