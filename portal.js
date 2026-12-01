@@ -1109,6 +1109,8 @@ const Portal = (() => {
         hasMention([party.name, JSON.stringify(party.metadata || {})].join(' ')));
       const mentionedComments = taskComments.filter(comment => comment.author_id === user.id || hasMention(comment.body));
       const requestComments = (data.hrRequestComments || []).filter(comment => comment.author_id === user.id || hasMention(comment.body));
+      const inventoryMovements = (data.inventoryMovements || []).filter(item =>
+        (empId && (item.from_employee_id === empId || item.to_employee_id === empId)) || item.created_by === user.id);
       const mentionedTasks = tasks.filter(task => hasMention([task.title, task.description].join(' ')));
       const mentionItems = [
         ...mentionedComments.map(comment => {
