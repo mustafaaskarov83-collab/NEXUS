@@ -10,6 +10,11 @@ const Dash = (() => {
   const INV_KEY = 'nexus_inventory_v1';
   const THEME_KEY = 'nexus_theme_v1';
 
+  function inventoryStorageKey() {
+    const tenantId = window.NexusCore?.getActiveTenantId?.() || localStorage.getItem('nexus_active_tenant_id');
+    return tenantId ? INV_KEY + '::tenant:' + tenantId : null;
+  }
+
   const CATS_EMP = {
     standard:     { name: 'Звичайна', icon: '👤' },
     disabled_1_2: { name: 'Інвалідність I–II', icon: '♿' },
@@ -123,8 +128,10 @@ const Dash = (() => {
   }
 
   function loadInv() {
+    const key = inventoryStorageKey();
+    if (!key) return { items: [] };
     try {
-      const r = localStorage.getItem(INV_KEY);
+      const r = localStorage.getItem(key);
       if (r) { const p = JSON.parse(r); if (p && p.items) return p; }
     } catch(e){}
     return { items: [] };
