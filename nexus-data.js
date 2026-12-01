@@ -1477,6 +1477,73 @@
     return rows.map(row => ({ ...row, id: localIdFor('projects', 'tasks', row) }));
   }
 
+  async function listUserEmployeeLinks() {
+    return listTable('core', 'user_employee_links', 'created_at');
+  }
+
+  async function setUserEmployeeLink(userId, employeeId) {
+    const supabase = client();
+    if (!supabase) throw new Error('Supabase не підключено');
+    const { membership } = await tenantMembership();
+    if (!isUuid(userId)) throw new Error('Некоректний ID користувача');
+    if (!employeeId) {
+      const { error } = await supabase.schema('core').from('user_employee_links')
+        .delete().eq('tenant_id', membership.tenant_id).eq('user_id', userId);
+      if (error) throw error;
+      return;
+    }
+    const { data: employee, error: employeeError } = await supabase.schema('hr').from('employees')
+      .select('id').eq('id', employeeId).eq('tenant_id', membership.tenant_id).maybeSingle();
+    if (employeeError) throw employeeError;
+    if (!employee) throw new Error('Співробітник не належить активній фірмі');
+    const { error } = await supabase.schema('core').from('user_employee_links').upsert({
+      tenant_id: membership.tenant_id,
+      user_id: userId,
+      employee_id: employeeId,
+      updated_at: new Date().toISOString()
+    });
+    if (error) throw error;
+  }
+
+  async function markMyNotificationsRead() {
+    const { membership } = await tenantMembership();
+    return rpc('nexus_mark_my_notifications_read', { p_tenant_id: membership.tenant_id });
+  }
+
+  async function listCabinetData() {
+    const { context, membership } = await tenantMembership();
+    const tenantId = membership.tenant_id;
+    const [
+      tasks, taskComments, projectMembers, projects, documents, crmActivities,
+      hrRequests, calendarEvents, mailMessages, notifications, vehicles,
+      fuelTransactions, inventoryItems, employees, employeeLinks, serviceRecords
+    ] = await Promise.all([
+      listTable('projects', 'tasks', 'updated_at', tenantId),
+      listTable('projects', 'task_comments', 'created_at', tenantId),
+      listTable('projects', 'project_members', 'created_at', tenantId),
+      listTable('projects', 'projects', 'created_at', tenantId),
+      listTable('documents', 'documents', 'created_at', tenantId),
+      listTable('crm', 'activities', 'activity_date', tenantId),
+      listTable('hr', 'requests', 'created_at', tenantId),
+      listTable('core', 'calendar_events', 'start_at', tenantId),
+      listTable('core', 'mail_messages', 'sent_at', tenantId),
+      listTable('core', 'notifications', 'created_at', tenantId),
+      listTable('fleet', 'vehicles', 'created_at', tenantId),
+      listTable('fleet', 'fuel_transactions', 'transaction_date', tenantId),
+      listTable('inventory', 'items', 'created_at', tenantId),
+      listEmployees(),
+      listUserEmployeeLinks(),
+      listTable('fleet', 'vehicle_service_records', 'service_date', tenantId)
+    ]);
+    return {
+      tenantId,
+      userId: context.user_id,
+      tasks, taskComments, projectMembers, projects, documents, crmActivities,
+      hrRequests, calendarEvents, mailMessages, notifications, vehicles,
+      fuelTransactions, inventoryItems, employees, employeeLinks, serviceRecords
+    };
+  }
+
   async function upsertTask(task) {
     const supabase = client();
     if (!supabase) throw new Error('Supabase не підключено');
@@ -1609,6 +1676,10 @@
     upsertHrRequest,
     deleteHrRequest,
     listTasks,
+    listCabinetData,
+    listUserEmployeeLinks,
+    setUserEmployeeLink,
+    markMyNotificationsRead,
     upsertTask,
     deleteTask,
     listCalendarEvents,
