@@ -447,7 +447,8 @@
       const hr = window.NexusCore?.readHR?.({}) || {};
       const emps = Array.isArray(hr.employees) ? hr.employees : [];
       const users = safeParse('nexus_users_v1');
-      const fleet = safeParse('nexus_fleet_v1') || {};
+      const fleetTenantId = localStorage.getItem('nexus_active_tenant_id');
+      const fleet = fleetTenantId ? (safeParse('nexus_fleet_v1::tenant:' + fleetTenantId) || {}) : {};
       const inv = safeParse('nexus_inventory_v1');
       let invCount = 0;
       if (Array.isArray(inv)) invCount = inv.length;
@@ -622,7 +623,8 @@
       }
     }
 
-    const fleet = safeParse('nexus_fleet_v1');
+    const fleetTenantId = localStorage.getItem('nexus_active_tenant_id');
+    const fleet = fleetTenantId ? safeParse('nexus_fleet_v1::tenant:' + fleetTenantId) : null;
     if (fleet && isPlainObject(fleet)) {
       lines.push('\n### Автопарк / паливо / сервіс (nexus_fleet_v1)');
       lines.push.apply(lines, dumpArray('vehicles', fleet.vehicles || [], [
