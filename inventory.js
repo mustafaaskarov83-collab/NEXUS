@@ -7,6 +7,15 @@ const Inv = (() => {
   const USERS_KEY = 'nexus_users_v1';
   const SESSION_KEY = 'nexus_session_v1';
   const INV_KEY = 'nexus_inventory_v1';
+
+  function activeTenantId() {
+    try { return window.NexusCore?.getActiveTenantId?.() || localStorage.getItem('nexus_active_tenant_id') || null; }
+    catch (_) { return null; }
+  }
+  function inventoryStorageKey() {
+    const tenantId = activeTenantId();
+    return tenantId ? INV_KEY + '::tenant:' + tenantId : INV_KEY;
+  }
   const THEME_KEY = 'nexus_theme_v1';
 
   let db = loadDB();
@@ -28,14 +37,14 @@ const Inv = (() => {
 
   function loadDB() {
     try {
-      const r = localStorage.getItem(INV_KEY);
+      const r = localStorage.getItem(inventoryStorageKey());
       if (r) { const p = JSON.parse(r); if (p && p.items) return p; }
     } catch(e){}
     return { items: [], meta: { created: new Date().toISOString().slice(0,10), version: '1.0' } };
   }
 
   function saveDB() {
-    try { localStorage.setItem(INV_KEY, JSON.stringify(db)); } catch(e){}
+    try { localStorage.setItem(inventoryStorageKey(), JSON.stringify(db)); } catch(e){}
   }
 
   function reportCloudError(error) {
@@ -44,14 +53,13 @@ const Inv = (() => {
 
   async function syncFromSupabase() {
     if (!window.nexusData) return;
-    let rows = await nexusData.listInventory();
-    if (!rows.length && db.items.length) {
-      for (const item of db.items) await nexusData.upsertInventoryItem(item);
-      rows = await nexusData.listInventory();
-    }
-    const merged = new Map(db.items.map(item => [item.id, item]));
-    rows.forEach(item => merged.set(item.id, item));
-    db.items = Array.from(merged.values());
+    const syncTenantId = activeTenantId();
+    if (!syncTenantId) return;
+    const rows = await nexusData.listInventory();
+    // Ignore a response if the active tenant changed while loading.
+    if (syncTenantId !== activeTenantId()) return;
+    // Do not migrate or merge the legacy global cache into an empty tenant.
+    db.items = Array.isArray(rows) ? rows : [];
     saveDB();
     render();
   }
