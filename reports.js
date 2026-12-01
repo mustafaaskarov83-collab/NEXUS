@@ -164,10 +164,10 @@ const Reports = (() => {
     return Array.isArray(d.projects) ? d.projects : [];
   }
   function tasks() {
-    const d = readLS('nexus_tasks_v1', { tasks: [] });
-    if (Array.isArray(d.tasks)) return d.tasks;
-    if (Array.isArray(d.items)) return d.items;
-    return Array.isArray(d) ? d : [];
+    const tenantId = localStorage.getItem('nexus_active_tenant_id');
+    if (!tenantId) return [];
+    const d = readLS('nexus_tasks_v1::tenant:' + tenantId, { tasks: [] });
+    return Array.isArray(d.tasks) ? d.tasks : [];
   }
   function empName(id) {
     const e = employees().find(x => x.id === id);
