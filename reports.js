@@ -149,7 +149,9 @@ const Reports = (() => {
     return Array.isArray(d.items) ? d.items : [];
   }
   function crm() {
-    const d = readLS('nexus_crm_v1', { clients: [] });
+    const tenantId = localStorage.getItem('nexus_active_tenant_id');
+    const key = tenantId ? 'nexus_crm_v1::tenant:' + tenantId : 'nexus_crm_v1';
+    const d = readLS(key, { clients: [] });
     return Array.isArray(d.clients) ? d.clients : [];
   }
   function projects() {
