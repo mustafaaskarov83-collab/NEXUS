@@ -2748,7 +2748,6 @@ document.addEventListener('DOMContentLoaded',()=>{
     // Ждем 1.5 секунды, чтобы Auth загрузился, и запускаем наши функции
     setTimeout(() => {
       if (window.Auth && Auth.getC()) {
-         if (typeof loadCompanySwitcher === 'function') loadCompanySwitcher();
          if (typeof loadDBFromCloud === 'function') loadDBFromCloud();
       }
     }, 1500);
@@ -2757,51 +2756,6 @@ document.addEventListener('DOMContentLoaded',()=>{
     alert('Помилка: '+e.message);
   }
 });
-// ═══════ ПЕРЕКЛЮЧАТЕЛЬ КОМПАНИЙ ═══════
-async function loadCompanySwitcher() {
-  if (!window.nexusSupabase) return;
-  
-  const { data: companies, error } = await window.nexusSupabase.rpc('nexus_list_my_companies');
-  if (error || !companies || companies.length === 0) {
-    console.error('Ошибка загрузки компаний:', error);
-    return;
-  }
-
-  const headerUser = document.querySelector('.hd-u');
-  if (!headerUser) return;
-
-  let container = document.getElementById('company-switcher-container');
-  if (!container) {
-    container = document.createElement('div');
-    container.id = 'company-switcher-container';
-    container.style.marginRight = '15px';
-    container.style.display = 'inline-block';
-    headerUser.parentNode.insertBefore(container, headerUser);
-  }
-
-  const activeTenantId = localStorage.getItem('nexus_active_tenant_id');
-  const activeCompanyId = localStorage.getItem('nexus_active_company_id') || (companies.find(c => c.tenant_id === activeTenantId)?.company_id) || '';
-
-  let html = '<select id="company-select" style="padding: 6px 10px; border-radius: 6px; border: 1px solid var(--g300); background: var(--bg-card); color: var(--text); font-size: 13px; cursor: pointer;">';
-  if (!activeCompanyId) html += '<option value="" selected disabled>— Оберіть організацію —</option>';
-  companies.forEach(c => {
-    // На всякий случай чистим кракозябры, если они остались в базе
-    const cleanName = c.company_name.replace(/РћСЃРЅРѕРІРЅР°/g, 'Основна').replace(/РўРµСЃС‚РѕРІР°СЏ/g, 'Тестовая'); 
-    html += `<option value="${c.company_id}" data-tenant="${c.tenant_id}" ${c.company_id === activeCompanyId ? 'selected' : ''}>
-      🏢 ${cleanName}
-    </option>`;
-  });
-  html += '</select>';
-
-  container.innerHTML = html;
-
-  document.getElementById('company-select').addEventListener('change', (e) => {
-    const selectedOption = e.target.options[e.target.selectedIndex];
-    localStorage.setItem('nexus_active_company_id', e.target.value);
-    localStorage.setItem('nexus_active_tenant_id', selectedOption.dataset.tenant);
-    window.location.reload(); 
-  });
-}
 async function loadDBFromCloud() {
   if (!window.nexusData) return;
   try {
@@ -2833,7 +2787,6 @@ async function loadDBFromCloud() {
 document.addEventListener('DOMContentLoaded', () => {
   setTimeout(() => {
     if (window.Auth && Auth.getC()) {
-      if (typeof loadCompanySwitcher === 'function') loadCompanySwitcher();
       if (typeof loadDBFromCloud === 'function') loadDBFromCloud();
     }
   }, 1500);
