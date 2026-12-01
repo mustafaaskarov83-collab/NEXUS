@@ -176,11 +176,28 @@ const Doc = (() => {
   function getCrmClients() {
     try {
       if (window.NexusCore?.getCrmClients) return NexusCore.getCrmClients();
-      const tenantId = localStorage.getItem('nexus_active_tenant_id');
+      const tenantId = activeTenantId();
       const key = tenantId ? 'nexus_crm_v1::tenant:' + tenantId : 'nexus_crm_v1';
       const p = JSON.parse(localStorage.getItem(key) || '{}');
       return Array.isArray(p.clients) ? p.clients.filter(c => c && c.id && c.name) : [];
     } catch (e) { return []; }
+  }
+
+  // Refresh the CRM cache from Supabase for the currently selected tenant
+  // before building the contract counterparty selector.
+  async function refreshCrmClients() {
+    if (!window.nexusData?.listCrm) return;
+    const tenantId = activeTenantId();
+    if (!tenantId) return;
+    const cloud = await nexusData.listCrm();
+    // Do not write a response belonging to a previous company after a tenant switch.
+    if (tenantId !== activeTenantId()) return;
+    const key = 'nexus_crm_v1::tenant:' + tenantId;
+    const current = {
+      clients: Array.isArray(cloud?.clients) ? cloud.clients : [],
+      activities: Array.isArray(cloud?.activities) ? cloud.activities : []
+    };
+    localStorage.setItem(key, JSON.stringify(current));
   }
 
   function fillClientSelect(selectedId) {
@@ -334,8 +351,17 @@ const Doc = (() => {
     if(code) code.value=p.code||''; if(name) name.value=p.name||'';
   }
 
-  function openForm() {
+  async function openForm() {
     reset();
+    const tenantId = activeTenantId();
+    try {
+      await refreshCrmClients();
+    } catch (error) {
+      console.warn('Не вдалося оновити CRM-контрагентів із Supabase:', error);
+    }
+    // If the user switched companies while CRM was loading, do not open
+    // a form populated with data from the previous tenant.
+    if (tenantId !== activeTenantId()) return;
     fillClientSelect('');
     const m = document.getElementById('doc-form-modal');
     if (m) m.classList.add('open');
