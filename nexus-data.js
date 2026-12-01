@@ -89,11 +89,11 @@
     return { p_tenant_id: membership.tenant_id };
   }
 
-  async function listTable(schema, table, orderColumn) {
+  async function listTable(schema, table, orderColumn, tenantIdOverride) {
     const supabase = client();
     if (!supabase) throw new Error('Supabase не підключено');
-    const { membership } = await tenantMembership();
-    let query = supabase.schema(schema).from(table).select('*').eq('tenant_id', membership.tenant_id);
+    const tenantId = tenantIdOverride || (await tenantMembership()).membership.tenant_id;
+    let query = supabase.schema(schema).from(table).select('*').eq('tenant_id', tenantId);
     if (orderColumn) query = query.order(orderColumn);
     const { data, error } = await query;
     if (error) throw error;
@@ -792,12 +792,14 @@
   }
 
   async function listFleet() {
+    const { membership } = await tenantMembership();
+    const tenantId = membership.tenant_id;
     const [vehicles, cards, fuel, services, lines] = await Promise.all([
-      listTable('fleet', 'vehicles', 'created_at'),
-      listTable('fleet', 'fuel_cards', 'created_at'),
-      listTable('fleet', 'fuel_transactions', 'transaction_date'),
-      listTable('fleet', 'vehicle_service_records', 'service_date'),
-      listTable('fleet', 'vehicle_service_lines', 'name')
+      listTable('fleet', 'vehicles', 'created_at', tenantId),
+      listTable('fleet', 'fuel_cards', 'created_at', tenantId),
+      listTable('fleet', 'fuel_transactions', 'transaction_date', tenantId),
+      listTable('fleet', 'vehicle_service_records', 'service_date', tenantId),
+      listTable('fleet', 'vehicle_service_lines', 'name', tenantId)
     ]);
     const linesByRecord = new Map();
     lines.forEach(line => {
@@ -812,6 +814,7 @@
       });
     });
     return {
+      tenantId,
       vehicles: vehicles.map(row => {
         const meta = row.metadata || {};
         return {
