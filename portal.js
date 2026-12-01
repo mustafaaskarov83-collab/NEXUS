@@ -705,16 +705,28 @@ const Portal = (() => {
     const el = document.getElementById('users-list');
     if (!el) return;
     el.innerHTML = '<div class="tm">Завантаження списку користувачів...</div>';
+    let employeeLinksAvailable = true;
+    let employeeLinksError = '';
     try {
       const result = await nexusAuth.manageUsers({ action: 'list' });
       managedUsers = Array.isArray(result.users) ? result.users : [];
+    } catch (e) {
+      console.error('[NEXUS] Не вдалося завантажити користувачів:', e);
+      el.innerHTML = '<div class="tm">Помилка завантаження користувачів: ' + escHtml(e.message || e) + '</div>';
+      return;
+    }
+
+    // Привʼязки співробітників — додаткова функція. Їхня помилка
+    // не повинна блокувати відкриття списку, створення або редагування користувачів.
+    try {
       const links = await nexusData.listUserEmployeeLinks();
       const linkByUser = new Map((links || []).map(link => [link.user_id, link.employee_id]));
       managedUsers = managedUsers.map(item => ({ ...item, employeeId: linkByUser.get(item.id) || null }));
     } catch (e) {
-      console.error('[NEXUS] Не вдалося завантажити користувачів:', e);
-      el.innerHTML = '<div class="tm">Помилка завантаження: ' + escHtml(e.message || e) + '</div>';
-      return;
+      employeeLinksAvailable = false;
+      employeeLinksError = String(e?.message || e);
+      console.warn('[NEXUS] Не вдалося завантажити привʼязки співробітників:', e);
+      // Не підміняємо невідомі привʼязки порожніми та не дозволяємо їх змінювати.
     }
 
     const emps = loadHrEmployees();
@@ -727,7 +739,8 @@ const Portal = (() => {
       return;
     }
     
-    let h = '<table class="users-table"><thead><tr><th>Логін</th><th>ПІБ</th><th>Співробітник (активна фірма)</th><th>Роль</th><th>Модулі</th><th></th></tr></thead><tbody>';
+    let h = employeeLinksAvailable ? '' : '<div class="tm" style="margin-bottom:10px">Список користувачів доступний. Привʼязки до співробітників тимчасово недоступні: ' + escHtml(employeeLinksError) + '</div>';
+    h += '<table class="users-table"><thead><tr><th>Логін</th><th>ПІБ</th><th>Співробітник (активна фірма)</th><th>Роль</th><th>Модулі</th><th></th></tr></thead><tbody>';
     managedUsers.forEach(u => {
       let modsLabel;
       if (u.role === 'admin' || (Array.isArray(u.modules) && u.modules.includes('*'))) {
@@ -746,8 +759,10 @@ const Portal = (() => {
           escHtml(employee.fullName + (employee.position ? ' — ' + employee.position : '') + (taken.has(employee.id) ? ' (вже привʼязаний)' : '')) +
           '</option>';
       }).join('');
-      const employeeCell = '<select id="u-employee-link-' + escHtml(u.id) + '" class="form-control" style="max-width:230px">' +
-        employeeOptions + '</select> <button class="btn bs bsm" type="button" onclick="Portal.saveEmployeeLink(\'' + u.id + '\')">Зберегти</button>';
+      const employeeCell = employeeLinksAvailable
+        ? '<select id="u-employee-link-' + escHtml(u.id) + '" class="form-control" style="max-width:230px">' +
+          employeeOptions + '</select> <button class="btn bs bsm" type="button" onclick="Portal.saveEmployeeLink(\'' + u.id + '\')">Зберегти</button>'
+        : '<span class="tm">Недоступно</span>';
       const actions = u.id === (getCurrentUser() || {}).id || u.status === 'suspended'
         ? ''
         : '<button class="btn bs bsm" type="button" onclick="Portal.editUser(\'' + u.id + '\')">✏️</button> ' +
