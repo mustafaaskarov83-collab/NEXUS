@@ -118,7 +118,7 @@ const Projects = (() => {
     const extra=new Set([p&&p.contractId,p&&p.addendumId].filter(Boolean));
     const docs=all.filter(x=>x&&(x.projectId===p.id||(!x.projectId&&p.code&&x.projectCode===p.code)||extra.has(x.id)||(p.contractId&&x.parentContractId===p.contractId)));
     const inv=getData(INV,'items').filter(x=>x.projectId===p.id);
-    const emps=getData(HR,'employees').filter(x=>Array.isArray(x.projectIds)?x.projectIds.includes(p.id):x.projectId===p.id);
+    const emps=getEmployees().filter(x=>Array.isArray(x.projectIds)?x.projectIds.includes(p.id):x.projectId===p.id);
     const tasks=getData(TASK,'tasks').filter(x=>x.projectId===p.id);
     const ops=getData(FIN,'ops').filter(x=>x.projectId===p.id);
     const contracts=docs.filter(x=>x.type==='contract');
