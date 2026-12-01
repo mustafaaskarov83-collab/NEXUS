@@ -1486,6 +1486,10 @@
     if (!supabase) throw new Error('Supabase не підключено');
     const { membership } = await tenantMembership();
     if (!isUuid(userId)) throw new Error('Некоректний ID користувача');
+    const { data: targetMembership, error: membershipError } = await supabase.schema('core').from('memberships')
+      .select('id').eq('tenant_id', membership.tenant_id).eq('user_id', userId).eq('status', 'active').maybeSingle();
+    if (membershipError) throw membershipError;
+    if (!targetMembership) throw new Error('Користувач не має активного доступу до цієї фірми');
     if (!employeeId) {
       const { error } = await supabase.schema('core').from('user_employee_links')
         .delete().eq('tenant_id', membership.tenant_id).eq('user_id', userId);
