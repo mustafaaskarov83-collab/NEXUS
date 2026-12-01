@@ -1129,8 +1129,11 @@ const Portal = (() => {
         item => row('＠', item.title, escHtml(item.kind) + ' · ' + fmt(item.date) + (item.text ? ' · ' + escHtml(item.text).slice(0,120) : '')), 12);
 
       const vehicles = data.vehicles || [];
-      const myVehicles = vehicles.filter(vehicle => empId && vehicle.employee_id === empId);
+      const myVehicles = vehicles.filter(vehicle => empId &&
+        (vehicle.employee_id === empId || vehicle.metadata?.localData?.employeeId === empId));
       const vehicleIds = new Set(myVehicles.map(vehicle => vehicle.id));
+      const serviceRecords = (data.serviceRecords || []).filter(item =>
+        vehicleIds.has(item.vehicle_id) || item.created_by === user.id);
       const fuel = (data.fuelTransactions || []).filter(item =>
         (empId && (item.employee_id === empId || item.metadata?.localData?.employeeId === empId)) || vehicleIds.has(item.vehicle_id));
       const month = new Date().toISOString().slice(0,7);
@@ -1146,7 +1149,10 @@ const Portal = (() => {
         serviceRecords.slice(0,5).map(item => row('🔧', item.description || 'Сервісний запис',
           fmt(item.service_date) + (item.status ? ' · ' + escHtml(item.status) : ''))).join('');
 
-      const inventory = (data.inventoryItems || []).filter(item => empId && item.employee_id === empId);
+      const inventoryAssignments = (data.inventoryAssignments || []).filter(item => empId && item.employee_id === empId);
+      const assignedItemIds = new Set(inventoryAssignments.map(item => item.item_id));
+      const inventory = (data.inventoryItems || []).filter(item => empId &&
+        (item.employee_id === empId || item.metadata?.localData?.employeeId === empId || assignedItemIds.has(item.id)));
       renderList('cab-inventory-body', inventory, emp ? 'Закріпленого інвентарю немає' : 'Немає привʼязки до співробітника',
         item => row('📦', item.name, escHtml(item.category || '') + (item.inventory_number ? ' · ' + escHtml(item.inventory_number) : '') +
           (item.serial_number ? ' · s/n ' + escHtml(item.serial_number) : '')), 10);
