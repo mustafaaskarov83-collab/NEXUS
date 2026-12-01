@@ -1513,31 +1513,37 @@
   async function listCabinetData() {
     const { context, membership } = await tenantMembership();
     const tenantId = membership.tenant_id;
+    const accessErrors = {};
+    const safe = async (key, promise) => {
+      try { return await promise; }
+      catch (error) { accessErrors[key] = error?.message || String(error); return []; }
+    };
     const [
       tasks, taskComments, projectMembers, projects, documents, crmActivities,
       hrRequests, calendarEvents, mailMessages, notifications, vehicles,
       fuelTransactions, inventoryItems, employees, employeeLinks, serviceRecords
     ] = await Promise.all([
-      listTable('projects', 'tasks', 'updated_at', tenantId),
-      listTable('projects', 'task_comments', 'created_at', tenantId),
-      listTable('projects', 'project_members', 'created_at', tenantId),
-      listTable('projects', 'projects', 'created_at', tenantId),
-      listTable('documents', 'documents', 'created_at', tenantId),
-      listTable('crm', 'activities', 'activity_date', tenantId),
-      listTable('hr', 'requests', 'created_at', tenantId),
-      listTable('core', 'calendar_events', 'start_at', tenantId),
-      listTable('core', 'mail_messages', 'sent_at', tenantId),
-      listTable('core', 'notifications', 'created_at', tenantId),
-      listTable('fleet', 'vehicles', 'created_at', tenantId),
-      listTable('fleet', 'fuel_transactions', 'transaction_date', tenantId),
-      listTable('inventory', 'items', 'created_at', tenantId),
-      listEmployees(),
-      listUserEmployeeLinks(),
-      listTable('fleet', 'vehicle_service_records', 'service_date', tenantId)
+      safe('tasks', listTable('projects', 'tasks', 'updated_at', tenantId)),
+      safe('taskComments', listTable('projects', 'task_comments', 'created_at', tenantId)),
+      safe('projectMembers', listTable('projects', 'project_members', 'created_at', tenantId)),
+      safe('projects', listTable('projects', 'projects', 'created_at', tenantId)),
+      safe('documents', listTable('documents', 'documents', 'created_at', tenantId)),
+      safe('crmActivities', listTable('crm', 'activities', 'activity_date', tenantId)),
+      safe('hrRequests', listTable('hr', 'requests', 'created_at', tenantId)),
+      safe('calendarEvents', listTable('core', 'calendar_events', 'start_at', tenantId)),
+      safe('mailMessages', listTable('core', 'mail_messages', 'sent_at', tenantId)),
+      safe('notifications', listTable('core', 'notifications', 'created_at', tenantId)),
+      safe('vehicles', listTable('fleet', 'vehicles', 'created_at', tenantId)),
+      safe('fuelTransactions', listTable('fleet', 'fuel_transactions', 'transaction_date', tenantId)),
+      safe('inventoryItems', listTable('inventory', 'items', 'created_at', tenantId)),
+      safe('employees', listTable('hr', 'employees', 'full_name', tenantId)),
+      safe('employeeLinks', listUserEmployeeLinks()),
+      safe('serviceRecords', listTable('fleet', 'vehicle_service_records', 'service_date', tenantId))
     ]);
     return {
       tenantId,
       userId: context.user_id,
+      accessErrors,
       tasks, taskComments, projectMembers, projects, documents, crmActivities,
       hrRequests, calendarEvents, mailMessages, notifications, vehicles,
       fuelTransactions, inventoryItems, employees, employeeLinks, serviceRecords
