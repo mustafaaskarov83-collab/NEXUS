@@ -142,7 +142,10 @@ const Reports = (() => {
     return Array.isArray(d.ops) ? d.ops : [];
   }
   function fleet() {
-    return readLS('nexus_fleet_v1', { vehicles: [], fuel: [], service: [], cards: [] });
+    const tenantId = localStorage.getItem('nexus_active_tenant_id');
+    return tenantId
+      ? readLS('nexus_fleet_v1::tenant:' + tenantId, { vehicles: [], fuel: [], service: [], cards: [] })
+      : { vehicles: [], fuel: [], service: [], cards: [] };
   }
   function inv() {
     const d = readLS('nexus_inventory_v1', { items: [] });
