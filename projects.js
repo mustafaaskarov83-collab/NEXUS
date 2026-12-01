@@ -12,7 +12,7 @@ const Projects = (() => {
   }
   function tenantStorageKey(key){
     const id=activeTenantId();
-    return id ? key+'::tenant:'+id : key;
+    return id ? key+'::tenant:'+id : null;
   }
   const DOC='nexus_documents_v1', INV='nexus_inventory_v1', TASK='nexus_tasks_v1', FIN='nexus_finance_v1';
   const read=k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch{return null}};
@@ -33,7 +33,12 @@ const Projects = (() => {
   function canEdit(){if(window.NexusCore&&typeof NexusCore.canEdit==='function')return NexusCore.canEdit('projects');const u=user();return !!u&&u.role!=='viewer'}
   const esc=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
   const fmt=n=>new Intl.NumberFormat('uk-UA',{maximumFractionDigits:2}).format(Number(n)||0);
-  function getData(key,prop){const d=read(key===DOC?tenantStorageKey(key):key);return d&&Array.isArray(d[prop])?d[prop]:[]}
+  function getData(key,prop){
+    const scopedKey = (key===DOC || key===INV) ? tenantStorageKey(key) : key;
+    if (!scopedKey) return [];
+    const d=read(scopedKey);
+    return d&&Array.isArray(d[prop])?d[prop]:[];
+  }
   function getEmployees(){const d=window.NexusCore?.readHR?.({})||{};return Array.isArray(d.employees)?d.employees.slice().sort((a,b)=>(a.fullName||'').localeCompare(b.fullName||'')):[]}
   function getContracts(){return getData(DOC,'docs').filter(d=>d.type==='contract').slice().sort((a,b)=>String(a.num||a.name||'').localeCompare(String(b.num||b.name||''),'uk'));}
   function fillContractSelect(selected=''){const el=document.getElementById('f-contract');if(!el)return;const contracts=getContracts();el.innerHTML='<option value="">— оберіть договір —</option>'+contracts.map(d=>`<option value="${esc(d.id)}">${esc(d.num?`Договір № ${d.num} — ${d.name||'Без назви'}`:(d.name||'Договір без номера'))}</option>`).join('');if(selected)el.value=selected;contractChanged();}
