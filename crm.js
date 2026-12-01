@@ -37,9 +37,18 @@ const CRM = (() => {
     task: { name: 'Задача', icon: '✅' }
   };
 
+  function activeTenantId() {
+    return window.NexusCore?.getActiveTenantId?.()
+      || localStorage.getItem('nexus_active_tenant_id')
+      || null;
+  }
+  function crmStorageKey() {
+    const tenantId = activeTenantId();
+    return tenantId ? CRM_KEY + '::tenant:' + tenantId : CRM_KEY;
+  }
   function loadDB() {
     try {
-      const r = localStorage.getItem(CRM_KEY);
+      const r = localStorage.getItem(crmStorageKey());
       if (r) {
         const p = JSON.parse(r);
         if (p && Array.isArray(p.clients)) {
@@ -51,7 +60,7 @@ const CRM = (() => {
     return { clients: [], activities: [], meta: { version: '2.0', created: today() } };
   }
   function saveDB() {
-    try { localStorage.setItem(CRM_KEY, JSON.stringify(db)); } catch (e) {}
+    try { localStorage.setItem(crmStorageKey(), JSON.stringify(db)); } catch (e) {}
   }
   function today() {
     const d = new Date();
@@ -102,7 +111,9 @@ const CRM = (() => {
   }
   function getDocuments() {
     try {
-      const d = JSON.parse(localStorage.getItem(DOC_KEY) || '{}');
+      const tenantId = activeTenantId();
+      const key = tenantId ? DOC_KEY + '::tenant:' + tenantId : DOC_KEY;
+      const d = JSON.parse(localStorage.getItem(key) || '{}');
       return Array.isArray(d.docs) ? d.docs : [];
     } catch (e) { return []; }
   }
@@ -746,18 +757,14 @@ const CRM = (() => {
 
   async function syncFromSupabase() {
     if (!window.nexusData) return;
-    let cloud = await nexusData.listCrm();
-    if (!cloud.clients.length && db.clients.length) {
-      for (const client of db.clients) await nexusData.upsertCrmParty(client);
-      for (const activity of db.activities || []) await syncActivity(activity);
-      cloud = await nexusData.listCrm();
-    }
-    const clients = new Map(db.clients.map(client => [client.id, client]));
-    const activities = new Map((db.activities || []).map(activity => [activity.id, activity]));
-    cloud.clients.forEach(client => clients.set(client.id, client));
-    cloud.activities.forEach(activity => activities.set(activity.id, activity));
-    db.clients = Array.from(clients.values());
-    db.activities = Array.from(activities.values());
+    const syncTenantId = activeTenantId();
+    const cloud = await nexusData.listCrm();
+    // Ignore a late response if the user has switched companies.
+    if (syncTenantId !== activeTenantId()) return;
+    // Supabase is authoritative for the active tenant. Never merge the old shared browser cache
+    // or upload it into whichever tenant happens to be active.
+    db.clients = Array.isArray(cloud.clients) ? cloud.clients : [];
+    db.activities = Array.isArray(cloud.activities) ? cloud.activities : [];
     saveDB();
     renderAll();
   }
