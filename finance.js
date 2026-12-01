@@ -8,6 +8,15 @@ const Fin = (() => {
   const USERS_KEY = 'nexus_users_v1';
   const SESSION_KEY = 'nexus_session_v1';
   const FIN_KEY = 'nexus_finance_v1';
+
+  function activeTenantId() {
+    try { return window.NexusCore?.getActiveTenantId?.() || localStorage.getItem('nexus_active_tenant_id') || null; }
+    catch (_) { return null; }
+  }
+  function financeStorageKey() {
+    const tenantId = activeTenantId();
+    return tenantId ? FIN_KEY + '::tenant:' + tenantId : FIN_KEY;
+  }
   const THEME_KEY = 'nexus_theme_v1';
 
   const ACCOUNTS = {
@@ -43,7 +52,7 @@ const Fin = (() => {
 
   function loadDB() {
     try {
-      const r = localStorage.getItem(FIN_KEY);
+      const r = localStorage.getItem(financeStorageKey());
       if (r) {
         const p = JSON.parse(r);
         if (p && p.ops) {
@@ -60,7 +69,7 @@ const Fin = (() => {
   }
 
   function saveDB() {
-    try { localStorage.setItem(FIN_KEY, JSON.stringify(db)); } catch(e){}
+    try { localStorage.setItem(financeStorageKey(), JSON.stringify(db)); } catch(e){}
   }
 
   function allCategories() {
@@ -73,33 +82,25 @@ const Fin = (() => {
 
   async function syncFromSupabase() {
     if (!window.nexusData) return;
-    let cloud = await nexusData.listFinance();
-    if (!cloud.transactions.length && db.ops.length) {
-      for (const type of ['income', 'expense']) {
-        for (const category of db.categories[type] || []) {
-          await nexusData.upsertFinanceCategory(category, type);
-        }
-      }
-      for (const operation of db.ops) {
-        await nexusData.upsertFinanceTransaction(operation, allCategories());
-      }
-      cloud = await nexusData.listFinance();
-    }
+    const syncTenantId = activeTenantId();
+    if (!syncTenantId) return;
+    const cloud = await nexusData.listFinance();
+    // Ignore late responses after switching to another tenant.
+    if (syncTenantId !== activeTenantId()) return;
 
-    const mergedOps = new Map(db.ops.map(operation => [operation.id, operation]));
-    cloud.transactions.forEach(operation => mergedOps.set(operation.id, operation));
-    db.ops = Array.from(mergedOps.values());
-
-    const mergedCategories = { income: new Map(), expense: new Map() };
+    // Cloud is the source of truth. Never upload a previous tenant's local
+    // cache into an empty tenant and never merge cross-tenant local records.
+    db.ops = Array.isArray(cloud.transactions) ? cloud.transactions : [];
+    const categories = { income: new Map(), expense: new Map() };
     for (const type of ['income', 'expense']) {
-      (db.categories[type] || []).forEach(category => mergedCategories[type].set(category.id, category));
+      (DEFAULT_CATS[type] || []).forEach(category => categories[type].set(category.id, category));
     }
-    cloud.categories.forEach(category => {
-      if (mergedCategories[category.type]) mergedCategories[category.type].set(category.id, category);
+    (cloud.categories || []).forEach(category => {
+      if (categories[category.type]) categories[category.type].set(category.id, category);
     });
     db.categories = {
-      income: Array.from(mergedCategories.income.values()),
-      expense: Array.from(mergedCategories.expense.values())
+      income: Array.from(categories.income.values()),
+      expense: Array.from(categories.expense.values())
     };
     saveDB();
     fillCategoryFilter();
