@@ -1048,7 +1048,7 @@ const Portal = (() => {
         const el = document.getElementById(id);
         if (!el) return;
         el.innerHTML = items.length
-          ? items.slice(0, limit).map(renderItem).join('')
+          ? items.map(renderItem).join('')
           : '<div class="cabinet-empty">' + empty + '</div>';
       };
       const taskComments = data.taskComments || [];
@@ -1155,7 +1155,7 @@ const Portal = (() => {
       const fleetBody = document.getElementById('cab-fleet-body');
       if (fleetBody && myVehicles.length) fleetBody.innerHTML += row('⛽','Паливо за місяць', liters.toFixed(1) + ' л · ' + fmtMoney(fuelAmount));
       if (fleetBody && serviceRecords.length) fleetBody.innerHTML += '<div class="cab-hr-section">Обслуговування авто</div>' +
-        serviceRecords.slice(0,5).map(item => row('🔧', item.description || 'Сервісний запис',
+        serviceRecords.map(item => row('🔧', item.description || 'Сервісний запис',
           fmt(item.service_date) + (item.status ? ' · ' + escHtml(item.status) : ''))).join('');
 
       const inventoryAssignments = (data.inventoryAssignments || []).filter(item =>
@@ -1235,17 +1235,17 @@ const Portal = (() => {
         } else if (!emp) {
           content += '<div class="cabinet-empty">Адміністратор має привʼязати ваш обліковий запис до співробітника в «Користувачі та доступ».</div>';
         }
-        content += requests.length ? '<div class="cab-hr-section">Мої кадрові заявки</div>' + requests.slice(0,8).map(request =>
+        content += requests.length ? '<div class="cab-hr-section">Мої кадрові заявки</div>' + requests.map(request =>
           row('📄', request.form_data?.title || request.form_data?.name || 'Кадрова заявка',
             escHtml(request.status || '') + ' · ' + fmt(request.created_at))
         ).join('') : '<div class="cabinet-empty">Кадрових заявок немає</div>';
         if (leaveRecords.length) {
-          content += '<div class="cab-hr-section">Відпустки та погодження</div>' + leaveRecords.slice(0,8).map(item =>
+          content += '<div class="cab-hr-section">Відпустки та погодження</div>' + leaveRecords.map(item =>
             row('🌴', item.type || 'Відсутність', fmt(item.start_date) + ' — ' + fmt(item.end_date) + ' · ' + escHtml(item.status || ''))
           ).join('');
         }
         if (sickLeaveRecords.length) {
-          content += '<div class="cab-hr-section">Лікарняні</div>' + sickLeaveRecords.slice(0,5).map(item =>
+          content += '<div class="cab-hr-section">Лікарняні</div>' + sickLeaveRecords.map(item =>
             row('＋', 'Лікарняний', fmt(item.start_date) + ' — ' + fmt(item.end_date) + ' · ' + escHtml(item.status || ''))
           ).join('');
         }
