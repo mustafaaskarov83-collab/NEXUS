@@ -613,7 +613,10 @@
       else lines.push(String(d));
     });
 
-    const inv = safeParse('nexus_inventory_v1');
+    const inventoryTenantId = localStorage.getItem('nexus_active_tenant_id');
+    const inv = inventoryTenantId
+      ? safeParse('nexus_inventory_v1::tenant:' + inventoryTenantId)
+      : null;
     if (inv != null) {
       lines.push('\n### Інвентар (nexus_inventory_v1)');
       if (Array.isArray(inv)) lines.push.apply(lines, dumpArray('items', inv, null));
