@@ -28,16 +28,41 @@ const Tasks = (() => {
     urgent: { name: 'Терміново',  cls: 'urgent' }
   };
 
-  function loadDB() {
-    try {
-      const r = localStorage.getItem(TASK_KEY);
-      if (r) { const p = JSON.parse(r); if (p && p.tasks) return p; }
-    } catch(e){}
+  function activeTenantId() {
+    return window.NexusCore?.getActiveTenantId?.()
+      || localStorage.getItem('nexus_active_tenant_id')
+      || null;
+  }
+
+  function taskStorageKey(tenantId) {
+    const id = tenantId || activeTenantId();
+    return id ? TASK_KEY + '::tenant:' + id : null;
+  }
+
+  function emptyDB() {
     return { tasks: [], meta: { created: new Date().toISOString().slice(0,10), version: '1.0' } };
   }
 
+  function loadDB(tenantId) {
+    const key = taskStorageKey(tenantId);
+    if (!key) return emptyDB();
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.tasks)) return parsed;
+      }
+    } catch(e){}
+    return emptyDB();
+  }
+
   function saveDB() {
-    try { localStorage.setItem(TASK_KEY, JSON.stringify(db)); } catch(e){}
+    const key = taskStorageKey();
+    if (!key) return false;
+    try {
+      localStorage.setItem(key, JSON.stringify(db));
+      return true;
+    } catch(e) { return false; }
   }
 
   function getCurrentUser() {
@@ -463,6 +488,13 @@ const Tasks = (() => {
   async function init() {
     if (window.NexusCore && NexusCore.requireModule && !NexusCore.requireModule('tasks')) return;
     if (!initAuth()) return;
+    const tenantId = activeTenantId();
+    if (!tenantId) {
+      alert('Не вдалося визначити активну фірму. Поверніться на головну та оберіть фірму.');
+      location.href = 'index.html';
+      return;
+    }
+    db = loadDB(tenantId);
     initTheme();
     fillEmployeeFilter();
     render();
