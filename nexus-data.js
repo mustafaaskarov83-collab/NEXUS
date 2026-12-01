@@ -367,6 +367,7 @@
   }
 
   async function upsertProject(project) {
+    const activeTenant = await tenantParams();
     const contractId = project.contractId ? cloudId('documents', 'documents', project.contractId) : null;
     const addendumId = project.addendumId ? cloudId('documents', 'documents', project.addendumId) : null;
     const metadata = {
@@ -392,6 +393,7 @@
       delete metadata.legacyAddendumId;
     }
     const id = await rpc('nexus_upsert_project', {
+      ...activeTenant,
       p_id: project.id,
       p_code: project.code,
       p_name: project.name,
