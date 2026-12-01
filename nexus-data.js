@@ -464,10 +464,12 @@
   }
 
   async function upsertCrmParty(client) {
-    const [managerId] = await Promise.all([
-      existingId('hr', 'employees', client.managerId)
+    const [managerId, activeTenant] = await Promise.all([
+      existingId('hr', 'employees', client.managerId),
+      tenantParams()
     ]);
     return rpc('nexus_upsert_crm_party', {
+      ...activeTenant,
       p_id: cloudId('crm', 'parties', client.id),
       p_name: client.name,
       p_type: client.type || 'company',
