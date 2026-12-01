@@ -138,9 +138,13 @@
     return found ? found.id : null;
   }
 
-  /** Єдина база контрагентів (CRM) */
+  /** CRM контрагенти активної компанії */
+  function crmStorageKey() {
+    const tenantId = getActiveTenantId();
+    return tenantId ? 'nexus_crm_v1::tenant:' + tenantId : 'nexus_crm_v1';
+  }
   function getCrmClients(filter) {
-    const data = read('nexus_crm_v1', { clients: [] });
+    const data = read(crmStorageKey(), { clients: [] });
     let list = Array.isArray(data.clients) ? data.clients.filter(c => c && c.id && c.name) : [];
     if (filter === 'customer') {
       list = list.filter(c => {
