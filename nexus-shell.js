@@ -787,15 +787,18 @@ body.nexus-shell-on {
       menu.style.left = 'auto';
       profileBtn.setAttribute('aria-expanded', 'true');
     };
-    profileBtn.addEventListener('click', event => {
-      event.preventDefault();
-      event.stopPropagation();
-      event.stopImmediatePropagation();
-      if (menu.hidden) openMenu(); else closeMenu();
-    }, true);
+    // Use one delegated handler: document-capture + target-capture handlers
+    // can race with module-level click handlers and immediately close the menu.
     document.addEventListener('click', event => {
-      if (event.target !== profileBtn && !profileBtn.contains(event.target) && !menu.contains(event.target)) closeMenu();
-    }, true);
+      const clickedProfile = event.target.closest && event.target.closest('#nx-global-profile-btn');
+      if (clickedProfile) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (menu.hidden) openMenu(); else closeMenu();
+        return;
+      }
+      if (!menu.contains(event.target)) closeMenu();
+    });
     window.addEventListener('resize', closeMenu);
     window.addEventListener('scroll', closeMenu, true);
 
@@ -822,9 +825,18 @@ body.nexus-shell-on {
     try { applyTheme(localStorage.getItem('nexus_theme_v1') || document.documentElement.getAttribute('data-theme') || 'auto'); }
     catch (_) { applyTheme('auto'); }
     themeButton.addEventListener('click', event => {
-      event.preventDefault(); event.stopPropagation();
-      const current = document.documentElement.getAttribute('data-theme') || 'auto';
-      applyTheme(current === 'dark' ? 'light' : current === 'light' ? 'auto' : 'dark');
+      event.preventDefault();
+      event.stopPropagation();
+      // Keep the shared Theme module state and its button labels in sync.
+      if (window.Theme && typeof window.Theme.cycle === 'function') {
+        window.Theme.cycle();
+        const mode = window.Theme.current || document.documentElement.getAttribute('data-theme') || 'auto';
+        themeButton.textContent = mode === 'dark' ? '🌙' : mode === 'light' ? '☀️' : '🌗';
+        themeButton.title = mode === 'dark' ? 'Темна тема' : mode === 'light' ? 'Світла тема' : 'Автоматична тема';
+      } else {
+        const current = document.documentElement.getAttribute('data-theme') || 'auto';
+        applyTheme(current === 'dark' ? 'light' : current === 'light' ? 'auto' : 'dark');
+      }
     });
 
     const host = document.getElementById('nx-global-company');
@@ -890,6 +902,11 @@ body.nexus-shell-on {
       '.nx-global-profile-info small{font-size:10px;color:var(--text-muted,#64748b)}',
       '.nx-global-menu{position:fixed;z-index:2147483000;min-width:215px;padding:7px;border:1px solid var(--border,#e2e8f0);border-radius:11px;background:var(--bg-card,#fff);color:var(--text,#0f172a);box-shadow:0 12px 30px rgba(15,23,42,.2)}',
       '.nx-global-menu[hidden]{display:none!important}',
+      /* HR keeps its own in-page tab bar; protect it from cross-module shell styling. */
+      '#nexus-shell-main .nav{display:block!important;position:relative!important;visibility:visible!important;opacity:1!important;overflow:visible!important}',
+      '#nexus-shell-main .nav-in{display:flex!important;visibility:visible!important;opacity:1!important;overflow-x:auto!important}',
+      '#nexus-shell-main .nav-in>.nb{display:inline-flex!important;visibility:visible!important;opacity:1!important;flex:0 0 auto!important}',
+      '#nexus-shell-main .nav-in>.nb[hidden]{display:none!important}',
       '.nx-global-menu-head{display:flex;flex-direction:column;gap:2px;padding:9px;border-bottom:1px solid var(--border,#e2e8f0)}',
       '.nx-global-menu-head small{color:var(--text-muted,#64748b)}',
       '.nx-global-menu a,.nx-global-menu button{display:block;width:100%;padding:10px;border:0;border-radius:7px;background:transparent;color:var(--text,#0f172a);text-align:left;text-decoration:none;font:inherit;cursor:pointer}',
