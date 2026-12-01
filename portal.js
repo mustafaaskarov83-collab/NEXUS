@@ -154,7 +154,7 @@ const Portal = (() => {
     renderUser();
     applyModuleAccess();
     renderQuickStats();
-    try { renderCabinet(); } catch (e) {}
+    renderCabinet().catch(e => console.error(e));
     try {
       const redirect = sessionStorage.getItem('nexus_redirect_after_login');
       if (redirect && redirect !== 'index.html' && redirect !== './' && redirect !== '/') {
@@ -302,7 +302,7 @@ const Portal = (() => {
             users[i].photo = reader.result;
             saveUsers(users);
             renderUser();
-            renderCabinet();
+            renderCabinet().catch(e => console.error(e));
             if (window.NexusCore && NexusCore.audit) NexusCore.audit('user.photo', 'user', { id: me.id });
           };
           reader.readAsDataURL(f);
@@ -993,308 +993,212 @@ const Portal = (() => {
     return '<span class="cab-pill cab-pill--info">' + escHtml(status || '—') + '</span>';
   }
 
-  function renderCabinet() {
-    try { if (window.CabRequests) CabRequests.render(); } catch (e) {}
+  async function renderCabinet() {
     const user = getCurrentUser();
     if (!user) return;
-    const emp = findLinkedEmployee(user);
-    const empId = emp ? emp.id : null;
-
-    /* Tasks */
-    const tasksDb = loadJson('nexus_tasks_v1', { tasks: [] });
-    const allTasks = Array.isArray(tasksDb.tasks) ? tasksDb.tasks : (Array.isArray(tasksDb) ? tasksDb : []);
-    const myTasks = empId
-      ? allTasks.filter(t => t && t.employeeId === empId)
-      : allTasks.filter(t => t && normName(t.assignee || t.employeeName || '') === normName(user.fullName));
-    const openTasks = myTasks.filter(t => !/done|завершен|викон|скасов/i.test(String(t.status || '')));
-    const tasksBody = document.getElementById('cab-tasks-body');
-    if (tasksBody) {
-      if (!myTasks.length) {
-        tasksBody.innerHTML = '<div class="cabinet-empty">' + (emp ? 'Немає задач, призначених на вас' : 'Прив’яжіть користувача до співробітника (ПІБ) або додайте employeeId') + '</div>';
-      } else {
-        tasksBody.innerHTML = openTasks.slice(0, 8).map(t =>
-          '<div class="cab-row"><div class="cab-row__icon">📌</div><div class="cab-row__main">' +
-          '<div class="cab-row__title">' + escHtml(t.title || t.name || 'Задача') + '</div>' +
-          '<div class="cab-row__meta">' + statusPill(t.status || 'todo') +
-          (t.deadline || t.due ? ' · до ' + fmtDate(t.deadline || t.due) : '') + '</div></div></div>'
-        ).join('') || '<div class="cabinet-empty">Усі задачі виконано 🎉</div>';
-      }
-    }
-    const badgeTasks = document.getElementById('nav-badge-tasks');
-    if (badgeTasks) {
-      if (openTasks.length) { badgeTasks.hidden = false; badgeTasks.textContent = String(openTasks.length); }
-      else badgeTasks.hidden = true;
-    }
-
-    /* Fleet + fuel */
-    const fleetTenantId = localStorage.getItem('nexus_active_tenant_id');
-    const fleetDb = fleetTenantId
-      ? loadJson('nexus_fleet_v1::tenant:' + fleetTenantId, { vehicles: [], fuel: [] })
-      : { vehicles: [], fuel: [] };
-    const vehicles = Array.isArray(fleetDb.vehicles) ? fleetDb.vehicles : [];
-    const fuel = Array.isArray(fleetDb.fuel) ? fleetDb.fuel : [];
-    const myVehs = empId ? vehicles.filter(v => v && v.employeeId === empId) : [];
-    const myVehIds = new Set(myVehs.map(v => v.id));
-    const month = new Date().toISOString().slice(0, 7);
-    const myFuel = fuel.filter(f => f && myVehIds.has(f.vehicleId) && String(f.date || '').startsWith(month));
-    const fuelLiters = myFuel.reduce((s, f) => s + (Number(f.liters) || 0), 0);
-    const fuelCost = myFuel.reduce((s, f) => s + (Number(f.cost) || 0), 0);
-    const fleetBody = document.getElementById('cab-fleet-body');
-    if (fleetBody) {
-      if (!myVehs.length) {
-        fleetBody.innerHTML = '<div class="cabinet-empty">' + (emp ? 'На вас не закріплено авто' : 'Немає зв’язку зі співробітником') + '</div>';
-      } else {
-        let h = myVehs.map(v =>
-          '<div class="cab-row"><div class="cab-row__icon">🚗</div><div class="cab-row__main">' +
-          '<div class="cab-row__title">' + escHtml((v.plate || '') + ' — ' + [v.make, v.model].filter(Boolean).join(' ')) + '</div>' +
-          '<div class="cab-row__meta">' + escHtml(v.fuelType || '') + (v.odometer ? ' · ' + Number(v.odometer).toLocaleString('uk-UA') + ' км' : '') + '</div>' +
-          '</div></div>'
-        ).join('');
-        h += '<div class="cab-row"><div class="cab-row__icon">⛽</div><div class="cab-row__main">' +
-          '<div class="cab-row__title">Паливо за цей місяць</div>' +
-          '<div class="cab-row__meta">' + fuelLiters.toFixed(1) + ' л · ' + fmtMoney(fuelCost) + '</div></div></div>';
-        fleetBody.innerHTML = h;
-      }
-    }
-    const badgeFleet = document.getElementById('nav-badge-fleet');
-    if (badgeFleet) {
-      if (myVehs.length) { badgeFleet.hidden = false; badgeFleet.textContent = String(myVehs.length); }
-      else badgeFleet.hidden = true;
-    }
-
-    /* Inventory */
-    const invDb = loadInventory();
-    const items = Array.isArray(invDb.items) ? invDb.items : (Array.isArray(invDb) ? invDb : []);
-    const myInv = empId ? items.filter(it => it && it.employeeId === empId) : [];
-    const invBody = document.getElementById('cab-inventory-body');
-    if (invBody) {
-      if (!myInv.length) {
-        invBody.innerHTML = '<div class="cabinet-empty">' + (emp ? 'Немає закріпленого інвентарю' : 'Немає зв’язку зі співробітником') + '</div>';
-      } else {
-        invBody.innerHTML = myInv.slice(0, 10).map(it =>
-          '<div class="cab-row"><div class="cab-row__icon">📦</div><div class="cab-row__main">' +
-          '<div class="cab-row__title">' + escHtml(it.name || it.title || 'Позиція') + '</div>' +
-          '<div class="cab-row__meta">' + escHtml(it.category || it.invNumber || '') +
-          (it.serial ? ' · s/n ' + escHtml(it.serial) : '') + '</div></div></div>'
-        ).join('');
-      }
-    }
-    const badgeInv = document.getElementById('nav-badge-inventory');
-    if (badgeInv) {
-      if (myInv.length) { badgeInv.hidden = false; badgeInv.textContent = String(myInv.length); }
-      else badgeInv.hidden = true;
-    }
-
-    /* Documents linked to employee */
-    const docsDb = loadJson('nexus_documents_v1', { documents: [] });
-    const allDocs = Array.isArray(docsDb.documents) ? docsDb.documents : (Array.isArray(docsDb) ? docsDb : []);
-    const myDocs = empId ? allDocs.filter(d => d && d.employeeId === empId) : [];
-    const docsBody = document.getElementById('cab-docs-body');
-    if (docsBody) {
-      if (!myDocs.length) {
-        docsBody.innerHTML = '<div class="cabinet-empty">' + (emp ? 'Немає документів, повʼязаних з вами' : 'Немає звʼязку зі співробітником') + '</div>';
-      } else {
-        docsBody.innerHTML = myDocs.slice(0, 8).map(d =>
-          '<div class="cab-row"><div class="cab-row__icon cab-row__icon--doc"></div><div class="cab-row__main">' +
-          '<div class="cab-row__title">' + escHtml(d.title || d.number || d.type || 'Документ') + '</div>' +
-          '<div class="cab-row__meta">' + escHtml(d.type || '') +
-          (d.date || d.signedAt ? ' · ' + fmtDate(d.date || d.signedAt) : '') +
-          (d.amount != null && d.amount !== '' ? ' · ' + fmtMoney(d.amount) : '') +
-          '</div></div></div>'
-        ).join('');
-      }
-    }
-
-    /* Projects linked via employee.projectIds */
-    const projDb = loadJson('nexus_projects_v1', { projects: [] });
-    const allProjects = Array.isArray(projDb.projects) ? projDb.projects : [];
-    const myProjIds = emp && Array.isArray(emp.projectIds) ? emp.projectIds : (emp && emp.projectId ? [emp.projectId] : []);
-    const myProjects = allProjects.filter(p => p && myProjIds.includes(p.id));
-    const projBody = document.getElementById('cab-projects-body');
-    if (projBody) {
-      if (!myProjects.length) {
-        projBody.innerHTML = '<div class="cabinet-empty">' + (emp ? 'Ви не привʼязані до проектів' : 'Немає звʼязку зі співробітником') + '</div>';
-      } else {
-        projBody.innerHTML = myProjects.slice(0, 8).map(p =>
-          '<div class="cab-row"><div class="cab-row__icon cab-row__icon--proj"></div><div class="cab-row__main">' +
-          '<div class="cab-row__title">' + escHtml((p.code ? p.code + ' — ' : '') + (p.name || 'Проект')) + '</div>' +
-          '<div class="cab-row__meta">' + statusPill(p.status || 'active') +
-          (p.client || p.customer ? ' · ' + escHtml(p.client || p.customer) : '') +
-          '</div></div></div>'
-        ).join('');
-      }
-    }
-
-    /* Calendar preview — next events */
-    const calDb = loadJson('nexus_calendar_v1', { events: [] });
-    const calCustom = (Array.isArray(calDb.events) ? calDb.events : []).filter(e => !e.userId || e.userId === user.id);
-    const todayIso = new Date().toISOString().slice(0, 10);
-    const calPreview = [];
-    // tasks deadlines
-    openTasks.forEach(t => {
-      const d = String(t.deadline || t.due || '').slice(0, 10);
-      if (d && d >= todayIso) calPreview.push({ title: t.title || t.name || 'Задача', date: d, kind: 'задача' });
+    const bodyIds = ['cab-tasks-body','cab-fleet-body','cab-inventory-body','cab-docs-body','cab-projects-body','cab-calendar-body','cab-mail-body','cab-notify-body','cab-hr-body','cab-mentions-body'];
+    bodyIds.forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.innerHTML = '<div class="cabinet-empty">Завантаження з Supabase…</div>';
     });
-    if (emp) {
-      (Array.isArray(emp.leaves) ? emp.leaves : []).forEach(l => {
-        const d = String(l.from || l.start || '').slice(0, 10);
-        if (d && d >= todayIso) calPreview.push({ title: l.type || 'Відпустка', date: d, kind: 'відпустка' });
+
+    try {
+      if (!window.nexusData?.listCabinetData) throw new Error('Сервіс персонального кабінету ще не завантажено');
+      const data = await nexusData.listCabinetData();
+      if ((getCurrentUser() || {}).id !== user.id) return;
+
+      const tenantId = data.tenantId;
+      const link = (data.employeeLinks || []).find(x => x.user_id === user.id && x.tenant_id === tenantId);
+      const empId = link?.employee_id || null;
+      const emp = empId ? (data.employees || []).find(x => x.id === empId) : null;
+      const employeeName = String(emp?.fullName || user.fullName || '').trim();
+      const norm = value => String(value || '').toLocaleLowerCase('uk-UA').replace(/\\s+/g, ' ').trim();
+      const hasMention = value => {
+        const hay = norm(value);
+        if (!hay) return false;
+        const names = [employeeName, user.fullName, user.username].filter(Boolean).map(norm).filter(x => x.length >= 3);
+        return names.some(name => hay.includes(name) || hay.includes('@' + name));
+      };
+      const fmt = value => fmtDate(value);
+      const row = (icon, title, meta) =>
+        '<div class="cab-row"><div class="cab-row__icon">' + icon + '</div><div class="cab-row__main"><div class="cab-row__title">' +
+        escHtml(title || 'Запис') + '</div><div class="cab-row__meta">' + meta + '</div></div></div>';
+      const renderList = (id, items, empty, renderItem, limit=10) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.innerHTML = items.length
+          ? items.slice(0, limit).map(renderItem).join('')
+          : '<div class="cabinet-empty">' + empty + '</div>';
+      };
+      const taskComments = data.taskComments || [];
+      const commentsByTask = new Map();
+      taskComments.forEach(comment => {
+        if (!commentsByTask.has(comment.task_id)) commentsByTask.set(comment.task_id, []);
+        commentsByTask.get(comment.task_id).push(comment);
       });
-    }
-    calCustom.forEach(e => {
-      if (e.start >= todayIso) calPreview.push({ title: e.title, date: e.start, kind: 'подія' });
-    });
-    calPreview.sort((a, b) => String(a.date).localeCompare(String(b.date)));
-    const calBody = document.getElementById('cab-calendar-body');
-    if (calBody) {
-      if (!calPreview.length) {
-        calBody.innerHTML = '<div class="cabinet-empty">Немає найближчих подій · <a href="calendar.html">відкрити календар</a></div>';
-      } else {
-        calBody.innerHTML = calPreview.slice(0, 6).map(e =>
-          '<div class="cab-row"><div class="cab-row__icon">📅</div><div class="cab-row__main">' +
-          '<div class="cab-row__title">' + escHtml(e.title) + '</div>' +
-          '<div class="cab-row__meta">' + fmtDate(e.date) + ' · ' + escHtml(e.kind) + '</div></div></div>'
-        ).join('');
-      }
-    }
+      const tasks = data.tasks || [];
+      const myTasks = tasks.filter(task => {
+        const comments = commentsByTask.get(task.id) || [];
+        const content = [task.title, task.description, task.metadata?.localData?.description].join(' ');
+        return (empId && task.assignee_id === empId)
+          || task.reporter_id === user.id
+          || hasMention(content)
+          || comments.some(comment => comment.author_id === user.id || hasMention(comment.body));
+      });
+      const openTasks = myTasks.filter(task => !/done|completed|заверш|викон|cancel|скас/i.test(String(task.status || '')));
+      renderList('cab-tasks-body', myTasks,
+        emp ? 'Немає задач, повʼязаних з вами' : 'Спочатку адміністратор має привʼязати ваш обліковий запис до співробітника в «Користувачі та доступ».',
+        task => {
+          const comments = commentsByTask.get(task.id) || [];
+          const reason = empId && task.assignee_id === empId ? 'Виконавець'
+            : task.reporter_id === user.id ? 'Автор'
+            : comments.some(c => c.author_id === user.id) ? 'Ваш коментар' : 'Згадка';
+          return row('📌', task.title, statusPill(task.status || 'todo') + ' · ' + reason +
+            (task.deadline ? ' · до ' + fmt(task.deadline) : ''));
+        }, 12);
+      const badgeTasks = document.getElementById('nav-badge-tasks');
+      if (badgeTasks) { badgeTasks.hidden = !openTasks.length; if (openTasks.length) badgeTasks.textContent = String(openTasks.length); }
 
-    /* Mail preview */
-    const mailDb = loadJson('nexus_mail_v1', { messages: [] });
-    const mails = Array.isArray(mailDb.messages) ? mailDb.messages : [];
-    const inbox = mails.filter(m => m.toId === user.id && !m.archived).sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
-    const unreadMail = inbox.filter(m => !m.read).length;
-    const mailBody = document.getElementById('cab-mail-body');
-    if (mailBody) {
-      if (!inbox.length) {
-        mailBody.innerHTML = '<div class="cabinet-empty">Вхідних повідомлень немає · <a href="mail.html">написати</a></div>';
-      } else {
-        mailBody.innerHTML = inbox.slice(0, 5).map(m =>
-          '<div class="cab-row"><div class="cab-row__icon">✉</div><div class="cab-row__main">' +
-          '<div class="cab-row__title">' + (m.read ? '' : '<span class="cab-pill cab-pill--warn">нове</span> ') +
-          escHtml(m.subject || '(без теми)') + '</div>' +
-          '<div class="cab-row__meta">' + escHtml(m.fromName || '') + ' · ' + fmtDate(m.at) + '</div></div></div>'
-        ).join('');
-      }
-    }
-    const badgeMail = document.getElementById('nav-badge-mail');
-    if (badgeMail) {
-      if (unreadMail) { badgeMail.hidden = false; badgeMail.textContent = String(unreadMail); }
-      else badgeMail.hidden = true;
-    }
+      const documents = (data.documents || []).filter(doc =>
+        (empId && doc.responsible_employee_id === empId) || doc.created_by === user.id ||
+        hasMention([doc.name, doc.number, doc.metadata?.localData?.notes, doc.metadata?.localData?.title].join(' ')));
+      renderList('cab-docs-body', documents, emp ? 'Документів, повʼязаних з вами, поки немає' : 'Немає привʼязки до співробітника',
+        doc => row('📄', doc.name || doc.number || doc.type || 'Документ',
+          escHtml(doc.type || '') + ' · ' + fmt(doc.document_date || doc.created_at) + (doc.status ? ' · ' + escHtml(doc.status) : '')), 10);
 
-    /* Notifications */
-    const ntf = loadJson('nexus_notifications_v1', []);
-    const list = Array.isArray(ntf) ? ntf.slice().reverse() : [];
-    const myNtf = list.filter(n => !n.userId || n.userId === user.id).slice(0, 12);
-    const unread = myNtf.filter(n => !n.read).length;
-    const ntfBody = document.getElementById('cab-notify-body');
-    if (ntfBody) {
-      if (!myNtf.length) {
-        ntfBody.innerHTML = '<div class="cabinet-empty">Сповіщень поки немає</div>';
-      } else {
-        ntfBody.innerHTML = myNtf.map(n =>
-          '<div class="cab-row"><div class="cab-row__icon">' + (n.type === 'error' ? '!' : n.type === 'success' ? '✓' : 'i') +
-          '</div><div class="cab-row__main"><div class="cab-row__title">' + escHtml(n.message || '') +
-          '</div><div class="cab-row__meta">' + fmtDate(n.at) + (n.read ? '' : ' · <span class="cab-pill cab-pill--warn">нове</span>') +
-          '</div></div></div>'
-        ).join('');
-      }
-    }
-    const ntfCount = document.getElementById('portal-notify-count');
-    if (ntfCount) {
-      if (unread) { ntfCount.hidden = false; ntfCount.textContent = String(unread); }
-      else ntfCount.hidden = true;
-    }
-    const badgeCab = document.getElementById('nav-badge-cabinet');
-    if (badgeCab) {
-      const total = openTasks.length + unread + unreadMail;
-      if (total) { badgeCab.hidden = false; badgeCab.textContent = String(total); }
-      else badgeCab.hidden = true;
-    }
+      const projectMembers = data.projectMembers || [];
+      const projects = data.projects || [];
+      const memberProjectIds = new Set(projectMembers.filter(x => empId && x.employee_id === empId).map(x => x.project_id));
+      const taskProjectIds = new Set(myTasks.map(x => x.project_id).filter(Boolean));
+      const myProjects = projects.filter(project => memberProjectIds.has(project.id) || taskProjectIds.has(project.id) ||
+        hasMention([project.name, project.code, project.description, project.metadata?.manager].join(' ')));
+      const projectMap = new Map(projects.map(project => [project.id, project]));
+      renderList('cab-projects-body', myProjects, emp ? 'Ви поки не привʼязані до проектів' : 'Немає привʼязки до співробітника',
+        project => row('◇', [project.code, project.name].filter(Boolean).join(' — ') || 'Проект',
+          statusPill(project.status || 'active') + (memberProjectIds.has(project.id) ? ' · Учасник' : '')), 10);
 
-    /* HR summary — detailed */
-    const hrBody = document.getElementById('cab-hr-body');
-    if (hrBody) {
-      if (!emp) {
-        hrBody.innerHTML = '<div class="cabinet-empty">Користувача не привʼязано до співробітника. ' +
-          'Адміністратор має обрати співробітника в «Користувачі та доступ».</div>';
-      } else {
-        const leaves = Array.isArray(emp.leaves) ? emp.leaves : [];
-        const sick = Array.isArray(emp.sick) ? emp.sick : (Array.isArray(emp.sickLeaves) ? emp.sickLeaves : []);
-        const pos = emp.position || '—';
-        const hire = emp.hireDate ? fmtDate(emp.hireDate) : '—';
-        const contract = emp.contract && emp.contract.number
-          ? ('№ ' + emp.contract.number + (emp.contract.type ? ' · ' + emp.contract.type : ''))
-          : 'не оформлено';
-        const recentLeaves = leaves.slice(-3).reverse();
-        const recentSick = sick.slice(-2).reverse();
-        let h =
-          '<div class="cab-hr-grid">' +
-          '<div class="cab-hr-block"><div class="cab-hr-label">ПІБ</div><div class="cab-hr-val">' + escHtml(emp.fullName) + '</div></div>' +
-          '<div class="cab-hr-block"><div class="cab-hr-label">Посада</div><div class="cab-hr-val">' + escHtml(pos) + '</div></div>' +
-          '<div class="cab-hr-block"><div class="cab-hr-label">Прийнято</div><div class="cab-hr-val">' + hire + '</div></div>' +
-          '<div class="cab-hr-block"><div class="cab-hr-label">Договір</div><div class="cab-hr-val">' + escHtml(contract) + '</div></div>' +
-          '</div>';
-        if (recentLeaves.length) {
-          h += '<div class="cab-hr-section">Останні відпустки</div>';
-          recentLeaves.forEach(l => {
-            h += '<div class="cab-row"><div class="cab-row__main"><div class="cab-row__title">' +
-              escHtml(l.type || 'Відпустка') + '</div><div class="cab-row__meta">' +
-              fmtDate(l.from || l.start) + ' — ' + fmtDate(l.to || l.end) +
-              (l.days ? ' · ' + l.days + ' дн.' : '') + '</div></div></div>';
-          });
+      const crmActivities = (data.crmActivities || []).filter(activity =>
+        (empId && activity.employee_id === empId) || hasMention([activity.subject, activity.description, activity.metadata?.author].join(' ')));
+      const mentionedComments = taskComments.filter(comment => comment.author_id === user.id || hasMention(comment.body));
+      const mentionedTasks = tasks.filter(task => hasMention([task.title, task.description].join(' ')));
+      const mentionItems = [
+        ...mentionedComments.map(comment => {
+          const task = tasks.find(x => x.id === comment.task_id);
+          return { date: comment.created_at, title: task?.title || 'Коментар до задачі', text: comment.body, kind: 'Коментар' };
+        }),
+        ...mentionedTasks.map(task => ({ date: task.updated_at || task.created_at, title: task.title, text: task.description, kind: 'Згадка в задачі' })),
+        ...crmActivities.map(activity => ({ date: activity.activity_date || activity.created_at, title: activity.subject || 'CRM активність', text: activity.description, kind: 'CRM' }))
+      ];
+      mentionItems.sort((a,b) => String(b.date || '').localeCompare(String(a.date || '')));
+      renderList('cab-mentions-body', mentionItems, 'Згадок і коментарів, повʼязаних з вами, не знайдено',
+        item => row('＠', item.title, escHtml(item.kind) + ' · ' + fmt(item.date) + (item.text ? ' · ' + escHtml(item.text).slice(0,120) : '')), 12);
+
+      const vehicles = data.vehicles || [];
+      const myVehicles = vehicles.filter(vehicle => empId && vehicle.employee_id === empId);
+      const vehicleIds = new Set(myVehicles.map(vehicle => vehicle.id));
+      const fuel = (data.fuelTransactions || []).filter(item =>
+        (empId && item.employee_id === empId) || vehicleIds.has(item.vehicle_id));
+      const month = new Date().toISOString().slice(0,7);
+      const monthFuel = fuel.filter(item => String(item.transaction_date || '').startsWith(month));
+      const liters = monthFuel.reduce((sum,item) => sum + (Number(item.quantity) || 0), 0);
+      const fuelAmount = monthFuel.reduce((sum,item) => sum + (Number(item.amount) || 0), 0);
+      renderList('cab-fleet-body', myVehicles, emp ? 'На вас не закріплено авто' : 'Немає привʼязки до співробітника',
+        vehicle => row('🚗', [vehicle.plate_number, vehicle.make, vehicle.model].filter(Boolean).join(' — '),
+          escHtml(vehicle.status || '') + (vehicle.odometer ? ' · ' + Number(vehicle.odometer).toLocaleString('uk-UA') + ' км' : '')), 8);
+      const fleetBody = document.getElementById('cab-fleet-body');
+      if (fleetBody && myVehicles.length) fleetBody.innerHTML += row('⛽','Паливо за місяць', liters.toFixed(1) + ' л · ' + fmtMoney(fuelAmount));
+
+      const inventory = (data.inventoryItems || []).filter(item => empId && item.employee_id === empId);
+      renderList('cab-inventory-body', inventory, emp ? 'Закріпленого інвентарю немає' : 'Немає привʼязки до співробітника',
+        item => row('📦', item.name, escHtml(item.category || '') + (item.inventory_number ? ' · ' + escHtml(item.inventory_number) : '') +
+          (item.serial_number ? ' · s/n ' + escHtml(item.serial_number) : '')), 10);
+
+      const today = new Date().toISOString().slice(0,10);
+      const calendarEvents = (data.calendarEvents || []).filter(event =>
+        event.owner_user_id === user.id || hasMention([event.title, event.metadata?.description].join(' ')));
+      const calendarItems = [
+        ...calendarEvents.map(event => ({ title:event.title, date:event.start_at, kind:'Подія календаря' })),
+        ...myTasks.filter(task => task.deadline && String(task.deadline).slice(0,10) >= today)
+          .map(task => ({ title:task.title, date:task.deadline, kind:'Термін задачі' }))
+      ].sort((a,b) => String(a.date || '').localeCompare(String(b.date || '')));
+      renderList('cab-calendar-body', calendarItems, 'Найближчих подій немає',
+        item => row('📅', item.title, fmt(item.date) + ' · ' + item.kind), 10);
+
+      const mail = (data.mailMessages || []).filter(message => message.to_user_id === user.id && !message.archived)
+        .sort((a,b) => String(b.sent_at || '').localeCompare(String(a.sent_at || '')));
+      renderList('cab-mail-body', mail, 'Вхідних повідомлень немає',
+        message => row('✉', message.subject || '(без теми)', fmt(message.sent_at) + (message.read_at ? '' : ' · Нове')), 8);
+      const unreadMail = mail.filter(message => !message.read_at).length;
+      const badgeMail = document.getElementById('nav-badge-mail');
+      if (badgeMail) { badgeMail.hidden = !unreadMail; if (unreadMail) badgeMail.textContent = String(unreadMail); }
+
+      const notifications = (data.notifications || []).filter(item => item.user_id === user.id)
+        .sort((a,b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
+      const unreadNotifications = notifications.filter(item => !item.read_at).length;
+      renderList('cab-notify-body', notifications, 'Сповіщень поки немає',
+        item => row(item.type === 'error' ? '!' : '◉', item.title || item.message || 'Сповіщення',
+          fmt(item.created_at) + (item.read_at ? '' : ' · <span class="cab-pill cab-pill--warn">Нове</span>') +
+          (item.message && item.title ? ' · ' + escHtml(item.message) : '')), 12);
+      const ntfCount = document.getElementById('portal-notify-count');
+      if (ntfCount) { ntfCount.hidden = !unreadNotifications; if (unreadNotifications) ntfCount.textContent = String(unreadNotifications); }
+      const badgeCab = document.getElementById('nav-badge-cabinet');
+      if (badgeCab) {
+        const total = openTasks.length + unreadNotifications + unreadMail;
+        badgeCab.hidden = !total;
+        if (total) badgeCab.textContent = String(total);
+      }
+
+      const requests = (data.hrRequests || []).filter(request =>
+        (empId && request.employee_id === empId) || request.initiated_by === user.id);
+      const hrBody = document.getElementById('cab-hr-body');
+      if (hrBody) {
+        if (!emp && !requests.length) {
+          hrBody.innerHTML = '<div class="cabinet-empty">Адміністратор має привʼязати ваш обліковий запис до співробітника в «Користувачі та доступ».</div>';
+        } else {
+          let content = emp
+            ? '<div class="cab-hr-grid"><div class="cab-hr-block"><div class="cab-hr-label">ПІБ</div><div class="cab-hr-val">' + escHtml(emp.fullName) +
+              '</div></div><div class="cab-hr-block"><div class="cab-hr-label">Посада</div><div class="cab-hr-val">' + escHtml(emp.position || '—') +
+              '</div></div><div class="cab-hr-block"><div class="cab-hr-label">Прийнято</div><div class="cab-hr-val">' + fmt(emp.hireDate) +
+              '</div></div></div>' : '';
+          content += requests.length ? '<div class="cab-hr-section">Мої кадрові заявки</div>' + requests.slice(0,8).map(request =>
+            row('📄', request.form_data?.title || request.form_data?.name || 'Кадрова заявка',
+              escHtml(request.status || '') + ' · ' + fmt(request.created_at))
+          ).join('') : '<div class="cabinet-empty">Кадрових заявок немає</div>';
+          hrBody.innerHTML = content;
         }
-        if (recentSick.length) {
-          h += '<div class="cab-hr-section">Останні лікарняні</div>';
-          recentSick.forEach(s => {
-            h += '<div class="cab-row"><div class="cab-row__main"><div class="cab-row__title">' +
-              escHtml(s.type || 'Лікарняний') + '</div><div class="cab-row__meta">' +
-              fmtDate(s.from || s.start) + ' — ' + fmtDate(s.to || s.end) + '</div></div></div>';
-          });
-        }
-        if (!recentLeaves.length && !recentSick.length) {
-          h += '<div class="cabinet-empty" style="padding-top:8px">Відпусток і лікарняних поки немає</div>';
-        }
-        hrBody.innerHTML = h;
       }
-    }
 
-    /* Service records on my vehicles */
-    const service = Array.isArray(fleetDb.service) ? fleetDb.service : [];
-    const myService = service.filter(s => s && myVehIds.has(s.vehicleId)).slice(-5).reverse();
-
-    /* Quick stats */
-    const statsEl = document.getElementById('cabinet-quick-stats');
-    if (statsEl) {
-      statsEl.innerHTML =
-        '<div class="cab-stat"><div class="cab-stat__label">Відкриті задачі</div><div class="cab-stat__value cab-stat__value--blue">' + openTasks.length + '</div></div>' +
-        '<div class="cab-stat"><div class="cab-stat__label">Авто</div><div class="cab-stat__value cab-stat__value--orange">' + myVehs.length + '</div></div>' +
-        '<div class="cab-stat"><div class="cab-stat__label">Інвентар</div><div class="cab-stat__value cab-stat__value--green">' + myInv.length + '</div></div>' +
-        '<div class="cab-stat"><div class="cab-stat__label">Документи</div><div class="cab-stat__value">' + myDocs.length + '</div></div>' +
+      const statsEl = document.getElementById('cabinet-quick-stats');
+      if (statsEl) statsEl.innerHTML =
+        '<div class="cab-stat"><div class="cab-stat__label">Повʼязані задачі</div><div class="cab-stat__value cab-stat__value--blue">' + myTasks.length + '</div></div>' +
+        '<div class="cab-stat"><div class="cab-stat__label">Авто</div><div class="cab-stat__value cab-stat__value--orange">' + myVehicles.length + '</div></div>' +
+        '<div class="cab-stat"><div class="cab-stat__label">Інвентар</div><div class="cab-stat__value cab-stat__value--green">' + inventory.length + '</div></div>' +
+        '<div class="cab-stat"><div class="cab-stat__label">Документи</div><div class="cab-stat__value">' + documents.length + '</div></div>' +
         '<div class="cab-stat"><div class="cab-stat__label">Проекти</div><div class="cab-stat__value cab-stat__value--purple">' + myProjects.length + '</div></div>' +
-        '<div class="cab-stat"><div class="cab-stat__label">Паливо / міс.</div><div class="cab-stat__value">' + fuelLiters.toFixed(0) + ' л</div></div>';
-    }
+        '<div class="cab-stat"><div class="cab-stat__label">Непрочитані</div><div class="cab-stat__value">' + (unreadNotifications + unreadMail) + '</div></div>';
 
-    const titleEl = document.getElementById('cabinet-title');
-    if (titleEl) titleEl.textContent = 'Мій кабінет';
-    const subEl = document.getElementById('cabinet-subtitle');
-    if (subEl && emp) {
-      subEl.textContent = emp.fullName + (emp.position ? ' · ' + emp.position : '') +
-        ' — персональні дані з усіх модулів NEXUS';
+      const titleEl = document.getElementById('cabinet-title');
+      if (titleEl) titleEl.textContent = 'Мій кабінет';
+      const subEl = document.getElementById('cabinet-subtitle');
+      if (subEl) subEl.textContent = (emp ? emp.fullName + (emp.position ? ' · ' + emp.position : '') : user.fullName || user.username) +
+        ' — персональна інформація активної фірми';
+    } catch (error) {
+      console.error('[NEXUS] Помилка завантаження персонального кабінету:', error);
+      bodyIds.forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.innerHTML = '<div class="cabinet-empty">Не вдалося завантажити дані: ' + escHtml(error.message || error) + '</div>';
+      });
     }
   }
 
-  function markNotificationsRead() {
-    const user = getCurrentUser();
-    if (!user) return;
-    let list = loadJson('nexus_notifications_v1', []);
-    if (!Array.isArray(list)) return;
-    list = list.map(n => {
-      if (!n.userId || n.userId === user.id) return Object.assign({}, n, { read: true });
-      return n;
-    });
-    try { localStorage.setItem('nexus_notifications_v1', JSON.stringify(list)); } catch (e) {}
-    renderCabinet();
+  async function markNotificationsRead() {
+    try {
+      if (!window.nexusData?.markMyNotificationsRead) throw new Error('Сервіс сповіщень не підключено');
+      await nexusData.markMyNotificationsRead();
+      await renderCabinet();
+    } catch (error) {
+      alert('Не вдалося позначити сповіщення прочитаними: ' + (error.message || error));
+    }
   }
 
   function bindCabinetUi() {
@@ -1328,7 +1232,7 @@ const Portal = (() => {
     const user = getCurrentUser();
     if (user) {
       renderSidebarUser(user);
-      renderCabinet();
+      renderCabinet().catch(e => console.error(e));
     }
   }
 
