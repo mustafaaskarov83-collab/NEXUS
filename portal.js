@@ -1214,6 +1214,12 @@ const Portal = (() => {
             '</div></div><div class="cab-hr-block"><div class="cab-hr-label">Посада</div><div class="cab-hr-val">' + escHtml(emp.position || '—') +
             '</div></div><div class="cab-hr-block"><div class="cab-hr-label">Прийнято</div><div class="cab-hr-val">' + fmt(emp.hire_date) +
             '</div></div></div>';
+          const myTeam = (data.employees || []).filter(item => item.manager_id === empId && !item.archived_at);
+          if (myTeam.length) {
+            content += '<div class="cab-hr-section">Моя команда</div>' + myTeam.map(item =>
+              row('👤', item.full_name, escHtml(item.position || ''))
+            ).join('');
+          }
         } else if (user.role === 'admin' && (data.employees || []).length) {
           content += '<div class="cabinet-empty" style="text-align:left">Профіль ще не привʼязаний до співробітника цієї фірми. Оберіть свій запис зі списку:</div>' +
             '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0 16px">' +
