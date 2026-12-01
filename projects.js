@@ -1,12 +1,30 @@
 /* NEXUS ENGENEERING — Projects v1.0 */
 const Projects = (() => {
   const KEY='nexus_projects_v1', USERS='nexus_users_v1', SESSION='nexus_session_v1';
+  function activeTenantId(){
+    return window.NexusCore?.getActiveTenantId?.()
+      || localStorage.getItem('nexus_active_tenant_id')
+      || null;
+  }
+  function storageKey(tenantId){
+    const id=tenantId || activeTenantId();
+    return id ? KEY+'::tenant:'+id : KEY;
+  }
   const DOC='nexus_documents_v1', INV='nexus_inventory_v1', TASK='nexus_tasks_v1', FIN='nexus_finance_v1';
   const read=k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch{return null}};
   let db=load(), editingId=null;
   const STATUS={planning:['Планування','bg-b'],active:['Активний','bg-g'],paused:['Призупинено','bg-o'],done:['Завершено','bg-gr'],cancelled:['Скасовано','bg-r']};
-  function load(){const d=read(KEY);return d&&Array.isArray(d.projects)?d:{projects:[],meta:{version:'1.0',created:new Date().toISOString().slice(0,10)}}}
-  function save(){localStorage.setItem(KEY,JSON.stringify(db)); if(window.NexusCore) NexusCore.audit('project.save','project',{count:db.projects.length});}
+  function load(){const d=read(storageKey());return d&&Array.isArray(d.projects)?d:{projects:[],meta:{version:'1.0',created:new Date().toISOString().slice(0,10)}}}
+  function save(){localStorage.setItem(storageKey(),JSON.stringify(db)); if(window.NexusCore) NexusCore.audit('project.save','project',{count:db.projects.length});}
+  function replaceFromCloud(projects, tenantId){
+    const currentTenant=activeTenantId();
+    if(tenantId && currentTenant && tenantId!==currentTenant) return false;
+    db.projects=Array.isArray(projects)?projects:[];
+    localStorage.setItem(storageKey(tenantId || currentTenant),JSON.stringify(db));
+    render();
+    fillProjectSelectors();
+    return true;
+  }
   function user(){const s=read(SESSION);if(!s?.userId)return null;return (read(USERS)||[]).find(x=>x.id===s.userId)||null}
   function canEdit(){if(window.NexusCore&&typeof NexusCore.canEdit==='function')return NexusCore.canEdit('projects');const u=user();return !!u&&u.role!=='viewer'}
   const esc=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
@@ -254,12 +272,15 @@ const Projects = (() => {
     if(s && typeof q==='string') s.value=q;
     render();
   }
-  return {init,save:saveProject,reset,edit,del,open,close,render,filter,fillProjectSelectors,contractChanged,addendumChanged,toggleAddendum,recalcProjectAmount,canEdit,toggleForm,hideForm,cancelForm,openForm,closeForm,showForm};
+  return {init,save:saveProject,reset,edit,del,open,close,render,filter,fillProjectSelectors,replaceFromCloud,contractChanged,addendumChanged,toggleAddendum,recalcProjectAmount,canEdit,toggleForm,hideForm,cancelForm,openForm,closeForm,showForm};
 })();
 window.Projects=Projects;document.addEventListener('DOMContentLoaded',Projects.init);
 // --- НАЧАЛО ИНТЕГРАЦИИ С SUPABASE ---
 async function syncFromSupabase() {
     if (!window.nexusData) return;
+    const requestedTenantId = window.NexusCore?.getActiveTenantId?.()
+      || localStorage.getItem('nexus_active_tenant_id')
+      || null;
     let data;
     try {
       data = await nexusData.listProjects();
@@ -267,6 +288,14 @@ async function syncFromSupabase() {
       console.error('Ошибка загрузки проектов:', error);
       return;
     }
+    const syncTenantId = requestedTenantId
+      || window.NexusCore?.getActiveTenantId?.()
+      || localStorage.getItem('nexus_active_tenant_id')
+      || null;
+    const currentTenantId = window.NexusCore?.getActiveTenantId?.()
+      || localStorage.getItem('nexus_active_tenant_id')
+      || null;
+    if (syncTenantId && currentTenantId && syncTenantId !== currentTenantId) return;
     const cloudProjects = (Array.isArray(data) ? data : []).map(p => ({
         id: p.id.toString(),
         code: p.code || '',
@@ -291,15 +320,8 @@ async function syncFromSupabase() {
         , currency: p.currency || 'UAH'
         , metadata: p.metadata || {}
     }));
-    let db = { projects: [], meta: {} };
-    try {
-        const saved = localStorage.getItem('nexus_projects_v1');
-        if (saved) db = JSON.parse(saved);
-    } catch(e) {}
-    db.projects = cloudProjects;
-    localStorage.setItem('nexus_projects_v1', JSON.stringify(db));
-    if (window.location.search.indexOf('synced=true') === -1) {
-        window.location.href = window.location.pathname + '?synced=true';
+    if (window.Projects && typeof window.Projects.replaceFromCloud === 'function') {
+      window.Projects.replaceFromCloud(cloudProjects, syncTenantId);
     }
 }
 
