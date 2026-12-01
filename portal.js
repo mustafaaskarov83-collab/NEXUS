@@ -742,10 +742,10 @@ const Portal = (() => {
         ? empMap[u.employeeId].fullName + (empMap[u.employeeId].position ? ' — ' + empMap[u.employeeId].position : '')
         : (u.employeeId ? 'ID: ' + u.employeeId + ' (не знайдено)' : '— не привʼязано —');
       const linkedClass = u.employeeId && empMap[u.employeeId] ? '' : ' style="color:#f59e0b"';
-      const actions = u.id === (getCurrentUser() || {}).id || u.status === 'suspended'
+      const actions = u.status === 'suspended'
         ? ''
-        : '<button class="btn bs bsm" type="button" onclick="Portal.editUser(\'' + u.id + '\')">✏️</button> ' +
-          '<button class="btn bd bsm" type="button" onclick="Portal.deleteUser(\'' + u.id + '\')">×</button>';
+        : '<button class="btn bs bsm" type="button" onclick="Portal.editUser(\\'' + u.id + '\\')">✏️</button> ' +
+          (u.id === (getCurrentUser() || {}).id ? '' : '<button class="btn bd bsm" type="button" onclick="Portal.deleteUser(\\'' + u.id + '\\')">×</button>');
       h += '<tr>' +
         '<td><b>' + escHtml(u.username) + '</b></td>' +
         '<td>' + escHtml(u.fullName || '—') + '</td>' +
