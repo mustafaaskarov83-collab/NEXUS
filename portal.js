@@ -912,14 +912,13 @@ const Portal = (() => {
       userId: editingUserId,
       username: login,
       fullName: name || (emp && emp.fullName) || login,
-      employeeId: null,
+      employeeId: isEditing ? null : (employeeId || null),
       role,
       modules
     };
     if (!isEditing) payload.password = pass;
     try {
       const result = await nexusAuth.manageUsers(payload);
-      await nexusData.setUserEmployeeLink(result.userId || editingUserId, employeeId || null);
       if (isEditing && pass) {
         await nexusAuth.manageUsers({ action: 'reset_password', userId: result.userId || editingUserId, password: pass });
       }
