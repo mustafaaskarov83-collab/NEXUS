@@ -344,7 +344,11 @@
   }
 
   function getProjects() {
-    const db = read('nexus_projects_v1', {projects:[]});
+    // Проекты читаются только из хранилища активной фирмы.
+    // Без выбранного tenant не используем общий legacy-cache.
+    const tenantId = getActiveTenantId();
+    if (!tenantId) return [];
+    const db = read('nexus_projects_v1::tenant:' + tenantId, {projects:[]});
     return Array.isArray(db.projects) ? db.projects : [];
   }
 
