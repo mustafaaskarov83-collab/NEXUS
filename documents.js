@@ -7,6 +7,15 @@ const Doc = (() => {
   const USERS_KEY = 'nexus_users_v1';
   const SESSION_KEY = 'nexus_session_v1';
   const DOC_KEY = 'nexus_documents_v1';
+  function activeTenantId() {
+    return window.NexusCore?.getActiveTenantId?.()
+      || localStorage.getItem('nexus_active_tenant_id')
+      || null;
+  }
+  function storageKey() {
+    const tenantId = activeTenantId();
+    return tenantId ? DOC_KEY + '::tenant:' + tenantId : DOC_KEY;
+  }
   const THEME_KEY = 'nexus_theme_v1';
 
   let db = loadDB();
@@ -36,14 +45,14 @@ const Doc = (() => {
 
   function loadDB() {
     try {
-      const r = localStorage.getItem(DOC_KEY);
+      const r = localStorage.getItem(storageKey());
       if (r) { const p = JSON.parse(r); if (p && p.docs) return p; }
     } catch(e){}
     return { docs: [], meta: { created: new Date().toISOString().slice(0,10), version: '1.0' } };
   }
 
   function saveDB() {
-    try { localStorage.setItem(DOC_KEY, JSON.stringify(db)); } catch(e){}
+    try { localStorage.setItem(storageKey(), JSON.stringify(db)); } catch(e){}
   }
 
   async function syncDocument(doc) {
@@ -57,17 +66,9 @@ const Doc = (() => {
 
   async function syncFromSupabase() {
     if (!window.nexusData) return;
-    let rows = await nexusData.listDocuments();
-    if (!rows.length && db.docs.length) {
-      const ordered = db.docs.slice().sort((a, b) =>
-        (a.type === 'addendum' ? 1 : 0) - (b.type === 'addendum' ? 1 : 0)
-      );
-      for (const doc of ordered) await syncDocument(doc);
-      rows = await nexusData.listDocuments();
-    }
-    const merged = new Map(db.docs.map(doc => [doc.id, doc]));
-    rows.forEach(doc => merged.set(doc.id, doc));
-    db.docs = Array.from(merged.values());
+    const rows = await nexusData.listDocuments();
+    // Supabase is authoritative for the active tenant; never merge another tenant's cached documents.
+    db.docs = Array.isArray(rows) ? rows : [];
     saveDB();
     render();
   }
