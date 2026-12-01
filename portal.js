@@ -727,7 +727,7 @@ const Portal = (() => {
       return;
     }
     
-    let h = '<table class="users-table"><thead><tr><th>Логін</th><th>ПІБ</th><th>Співробітник (HR)</th><th>Роль</th><th>Модулі</th><th></th></tr></thead><tbody>';
+    let h = '<table class="users-table"><thead><tr><th>Логін</th><th>ПІБ</th><th>Співробітник (активна фірма)</th><th>Роль</th><th>Модулі</th><th></th></tr></thead><tbody>';
     managedUsers.forEach(u => {
       let modsLabel;
       if (u.role === 'admin' || (Array.isArray(u.modules) && u.modules.includes('*'))) {
@@ -738,18 +738,20 @@ const Portal = (() => {
       } else {
         modsLabel = 'Усі (за замовч.)';
       }
-      const linked = u.employeeId && empMap[u.employeeId]
-        ? empMap[u.employeeId].fullName + (empMap[u.employeeId].position ? ' — ' + empMap[u.employeeId].position : '')
-        : (u.employeeId ? 'ID: ' + u.employeeId + ' (не знайдено)' : '— не привʼязано —');
-      const linkedClass = u.employeeId && empMap[u.employeeId] ? '' : ' style="color:#f59e0b"';
-      const actions = u.status === 'suspended'
-        ? ''
-        : '<button class="btn bs bsm" type="button" onclick="Portal.editUser(\'' + u.id + '\')">✏️</button> ' +
-          (u.id === (getCurrentUser() || {}).id ? '' : '<button class="btn bd bsm" type="button" onclick="Portal.deleteUser(\'' + u.id + '\')">×</button>');
+      const taken = new Set(managedUsers.filter(other => other.id !== u.id && other.employeeId).map(other => other.employeeId));
+      const employeeOptions = '<option value="">— не привʼязано —</option>' + emps.map(employee => {
+        const disabled = taken.has(employee.id) ? ' disabled' : '';
+        const selected = u.employeeId === employee.id ? ' selected' : '';
+        return '<option value="' + escHtml(employee.id) + '"' + selected + disabled + '>' +
+          escHtml(employee.fullName + (employee.position ? ' — ' + employee.position : '') + (taken.has(employee.id) ? ' (вже привʼязаний)' : '')) +
+          '</option>';
+      }).join('');
+      const employeeCell = '<select id="u-employee-link-' + escHtml(u.id) + '" class="form-control" style="max-width:230px">' +
+        employeeOptions + '</select> <button class="btn bs bsm" type="button" onclick="Portal.saveEmployeeLink(\'' + u.id + '\')">Зберегти</button>';
       h += '<tr>' +
         '<td><b>' + escHtml(u.username) + '</b></td>' +
         '<td>' + escHtml(u.fullName || '—') + '</td>' +
-        '<td' + linkedClass + '>' + escHtml(linked) + '</td>' +
+        '<td>' + employeeCell + '</td>' +
         '<td>' + escHtml(roleMap[u.role] || u.role) + (u.status === 'suspended' ? ' · Вимкнено' : '') + '</td>' +
         '<td style="max-width:220px">' + escHtml(modsLabel) + '</td>' +
         '<td style="white-space:nowrap">' + actions + '</td></tr>';
@@ -928,6 +930,24 @@ const Portal = (() => {
     } catch (e) {
       console.error('[NEXUS] Не вдалося зберегти користувача:', e);
       alert('Не вдалося зберегти користувача: ' + (e.message || e));
+    }
+  }
+
+  async function saveEmployeeLink(userId) {
+    const me = getCurrentUser();
+    if (!me || me.role !== 'admin') { alert('Лише адміністратор може змінювати привʼязки'); return; }
+    const select = document.getElementById('u-employee-link-' + userId);
+    if (!select) return;
+    const employeeId = select.value || null;
+    const taken = managedUsers.find(item => item.id !== userId && employeeId && item.employeeId === employeeId);
+    if (taken) { alert('Цей співробітник уже привʼязаний до користувача «' + (taken.username || '') + '»'); return; }
+    try {
+      await nexusData.setUserEmployeeLink(userId, employeeId);
+      await renderUsersList();
+      if (userId === me.id) await renderCabinet();
+      alert('Привʼязку до співробітника збережено для активної фірми.');
+    } catch (error) {
+      alert('Не вдалося зберегти привʼязку: ' + (error.message || error));
     }
   }
 
@@ -1234,7 +1254,7 @@ const Portal = (() => {
     }
   }
 
-  return { init, getCurrentUser, submitAuth, openUsersModal, closeUsersModal, openUserForm, cancelUserForm, editUser, saveUser, deleteUser, onUserRoleChange, onEmployeeSelect, applyModuleAccess, renderCabinet, findLinkedEmployee, initCabinetHooks };
+  return { init, getCurrentUser, submitAuth, openUsersModal, closeUsersModal, openUserForm, cancelUserForm, editUser, saveUser, saveEmployeeLink, deleteUser, onUserRoleChange, onEmployeeSelect, applyModuleAccess, renderCabinet, findLinkedEmployee, initCabinetHooks };
 })();
 
 window.Portal = Portal;
