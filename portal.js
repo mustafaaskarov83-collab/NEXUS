@@ -1169,20 +1169,28 @@ const Portal = (() => {
         (empId && (request.employee_id === empId || request.form_data?.employeeId === empId)) || request.initiated_by === user.id);
       const hrBody = document.getElementById('cab-hr-body');
       if (hrBody) {
-        if (!emp && !requests.length) {
-          hrBody.innerHTML = '<div class="cabinet-empty">Адміністратор має привʼязати ваш обліковий запис до співробітника в «Користувачі та доступ».</div>';
-        } else {
-          let content = emp
-            ? '<div class="cab-hr-grid"><div class="cab-hr-block"><div class="cab-hr-label">ПІБ</div><div class="cab-hr-val">' + escHtml(emp.full_name) +
-              '</div></div><div class="cab-hr-block"><div class="cab-hr-label">Посада</div><div class="cab-hr-val">' + escHtml(emp.position || '—') +
-              '</div></div><div class="cab-hr-block"><div class="cab-hr-label">Прийнято</div><div class="cab-hr-val">' + fmt(emp.hire_date) +
-              '</div></div></div>' : '';
-          content += requests.length ? '<div class="cab-hr-section">Мої кадрові заявки</div>' + requests.slice(0,8).map(request =>
-            row('📄', request.form_data?.title || request.form_data?.name || 'Кадрова заявка',
-              escHtml(request.status || '') + ' · ' + fmt(request.created_at))
-          ).join('') : '<div class="cabinet-empty">Кадрових заявок немає</div>';
-          hrBody.innerHTML = content;
+        let content = '';
+        if (emp) {
+          content += '<div class="cab-hr-grid"><div class="cab-hr-block"><div class="cab-hr-label">ПІБ</div><div class="cab-hr-val">' + escHtml(emp.full_name) +
+            '</div></div><div class="cab-hr-block"><div class="cab-hr-label">Посада</div><div class="cab-hr-val">' + escHtml(emp.position || '—') +
+            '</div></div><div class="cab-hr-block"><div class="cab-hr-label">Прийнято</div><div class="cab-hr-val">' + fmt(emp.hire_date) +
+            '</div></div></div>';
+        } else if (user.role === 'admin' && (data.employees || []).length) {
+          content += '<div class="cabinet-empty" style="text-align:left">Профіль ще не привʼязаний до співробітника цієї фірми. Оберіть свій запис зі списку:</div>' +
+            '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0 16px">' +
+            '<select id="cab-employee-link" class="form-control" style="max-width:360px"><option value="">— оберіть співробітника —</option>' +
+            data.employees.filter(item => !item.archived_at).map(item =>
+              '<option value="' + escHtml(item.id) + '">' + escHtml(item.full_name + (item.position ? ' — ' + item.position : '')) + '</option>'
+            ).join('') + '</select>' +
+            '<button class="btn bs bsm" type="button" onclick="Portal.linkMyEmployee()">Привʼязати</button></div>';
+        } else if (!emp) {
+          content += '<div class="cabinet-empty">Адміністратор має привʼязати ваш обліковий запис до співробітника в «Користувачі та доступ».</div>';
         }
+        content += requests.length ? '<div class="cab-hr-section">Мої кадрові заявки</div>' + requests.slice(0,8).map(request =>
+          row('📄', request.form_data?.title || request.form_data?.name || 'Кадрова заявка',
+            escHtml(request.status || '') + ' · ' + fmt(request.created_at))
+        ).join('') : '<div class="cabinet-empty">Кадрових заявок немає</div>';
+        hrBody.innerHTML = content;
       }
 
       const statsEl = document.getElementById('cabinet-quick-stats');
@@ -1205,6 +1213,20 @@ const Portal = (() => {
         const el = document.getElementById(id);
         if (el) el.innerHTML = '<div class="cabinet-empty">Не вдалося завантажити дані: ' + escHtml(error.message || error) + '</div>';
       });
+    }
+  }
+
+  async function linkMyEmployee() {
+    const user = getCurrentUser();
+    const select = document.getElementById('cab-employee-link');
+    if (!user || user.role !== 'admin' || !select) return;
+    if (!select.value) { alert('Оберіть співробітника зі списку'); return; }
+    try {
+      await nexusData.setUserEmployeeLink(user.id, select.value);
+      await renderCabinet();
+      alert('Ваш профіль привʼязано до співробітника в активній фірмі.');
+    } catch (error) {
+      alert('Не вдалося привʼязати профіль: ' + (error.message || error));
     }
   }
 
@@ -1253,7 +1275,7 @@ const Portal = (() => {
     }
   }
 
-  return { init, getCurrentUser, submitAuth, openUsersModal, closeUsersModal, openUserForm, cancelUserForm, editUser, saveUser, saveEmployeeLink, deleteUser, onUserRoleChange, onEmployeeSelect, applyModuleAccess, renderCabinet, findLinkedEmployee, initCabinetHooks };
+  return { init, getCurrentUser, submitAuth, openUsersModal, closeUsersModal, openUserForm, cancelUserForm, editUser, saveUser, saveEmployeeLink, deleteUser, onUserRoleChange, onEmployeeSelect, applyModuleAccess, renderCabinet, findLinkedEmployee, linkMyEmployee, initCabinetHooks };
 })();
 
 window.Portal = Portal;
