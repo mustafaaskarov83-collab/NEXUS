@@ -1489,7 +1489,11 @@
   }
 
   async function listUserEmployeeLinks() {
-    return listTable('core', 'user_employee_links', 'created_at');
+    const supabase = client();
+    if (!supabase) throw new Error('Supabase не підключено');
+    const { data, error } = await supabase.rpc('nexus_list_user_employee_links');
+    if (error) throw error;
+    return data || [];
   }
 
   async function setUserEmployeeLink(userId, employeeId) {
@@ -1497,25 +1501,11 @@
     if (!supabase) throw new Error('Supabase не підключено');
     const { membership } = await tenantMembership();
     if (!isUuid(userId)) throw new Error('Некоректний ID користувача');
-    const { data: targetMembership, error: membershipError } = await supabase.schema('core').from('memberships')
-      .select('id').eq('tenant_id', membership.tenant_id).eq('user_id', userId).eq('status', 'active').maybeSingle();
-    if (membershipError) throw membershipError;
-    if (!targetMembership) throw new Error('Користувач не має активного доступу до цієї фірми');
-    if (!employeeId) {
-      const { error } = await supabase.schema('core').from('user_employee_links')
-        .delete().eq('tenant_id', membership.tenant_id).eq('user_id', userId);
-      if (error) throw error;
-      return;
-    }
-    const { data: employee, error: employeeError } = await supabase.schema('hr').from('employees')
-      .select('id').eq('id', employeeId).eq('tenant_id', membership.tenant_id).maybeSingle();
-    if (employeeError) throw employeeError;
-    if (!employee) throw new Error('Співробітник не належить активній фірмі');
-    const { error } = await supabase.schema('core').from('user_employee_links').upsert({
-      tenant_id: membership.tenant_id,
-      user_id: userId,
-      employee_id: employeeId,
-      updated_at: new Date().toISOString()
+    if (employeeId && !isUuid(employeeId)) throw new Error('Некоректний ID співробітника');
+    const { error } = await supabase.rpc('nexus_set_user_employee_link', {
+      p_tenant_id: membership.tenant_id,
+      p_user_id: userId,
+      p_employee_id: employeeId || null
     });
     if (error) throw error;
   }
